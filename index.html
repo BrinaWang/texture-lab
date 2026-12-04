@@ -8,11 +8,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Texture Lab">
 <title>Texture Lab</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icon-192.png">
-<meta name="theme-color" content="#f7f6f2">
-
 <style>
 /* VOICE: a quiet instrument panel — the drawing is the loud part
    IDEA: a specimen sheet from a materials lab, numbered brushes like plates
@@ -39,6 +34,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 330px;min-height:0}
 #view .checker{position:absolute;inset:0;background:conic-gradient(#ddd 25%,#f4f4f4 0 50%,#ddd 0 75%,#f4f4f4 0) 0 0/16px 16px;display:none}
 #view.transp .checker{display:block}
 #ov{pointer-events:none}
+#refimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;display:none}
 .toolbar{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:5}
 .toolbar.right{left:auto;right:12px;top:12px;bottom:auto}
 .tb{min-width:44px;height:40px;padding:0 12px;border:1px solid var(--line);background:var(--paper);border-radius:2px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
@@ -153,6 +149,7 @@ select{font:inherit;width:100%;height:36px;border:1px solid var(--ink);border-ra
     <div class="foot mono">
       <button class="btn dark" id="fEnh">Enhance quality</button>
       <div class="btn2"><button class="btn" id="fPng">Download PNG</button><button class="btn" id="fClear">Clear</button></div>
+      <div class="btn2"><button class="btn" id="fSave">Save drawing</button><button class="btn" id="fOpen">Open drawing</button></div>
       <div class="tog" id="fTr"><i></i><span>Transparent background</span></div>
     </div>
   </aside>
@@ -216,7 +213,7 @@ class Surface{
     const n=this.w*this.h; this.H=new Float32Array(n); this.T=new Uint8Array(n*4); this.X=new Uint8Array(n*4); this.H0=new Float32Array(n);
     this.T0=null; this.X0=null; this.full=true; this.d=null; this.sb=null;
   }
-  clear(){ this.H.fill(0); this.T.fill(0); this.X.fill(0); this.full=true; this.d=null; if(this.E) this.clearAnim(); }
+  clear(){ this.H.fill(0); this.T.fill(0); this.X.fill(0); if(this.CM){ this.CM.fill(0); this.CL.fill(0); } if(this.FG) this.FG.fill(1e9); this.full=true; this.d=null; if(this.E) this.clearAnim(); }
   ensureAnim(){ if(this.E) return; const n=this.w*this.h; this.E=new Int32Array(n); this.B=new Float32Array(n*2); this.Hu=new Float32Array(n); this.Tu=new Uint8Array(n*4); this.Xu=new Uint8Array(n*4); this.clearAnim(); }
   clearAnim(){ this.E.fill(0); const B=this.B; for(let i=0;i<B.length;i+=2){ B[i]=0; B[i+1]=-1; } this.Hu.fill(0); this.Tu.fill(0); this.Xu.fill(0); this.eidN=0; this.animFull=true; }
   mark(x0,y0,x1,y1){
@@ -224,11 +221,13 @@ class Surface{
     const s=this.sb; if(s){ if(x0<s[0])s[0]=x0; if(y0<s[1])s[1]=y0; if(x1>s[2])s[2]=x1; if(y1>s[3])s[3]=y1; }
   }
   snapH(){ this.H0.set(this.H); if(this.SU) this.SU.fill(-1e9); }
-  snapAll(){ this.H0.set(this.H); if(this.SU) this.SU.fill(-1e9); if(!this.T0){ this.T0=new Uint8Array(this.T.length); this.X0=new Uint8Array(this.X.length);} this.T0.set(this.T); this.X0.set(this.X); this.sb=[1e9,1e9,-1,-1]; }
+  snapAll(){ this.H0.set(this.H); if(this.SU) this.SU.fill(-1e9); if(!this.T0){ this.T0=new Uint8Array(this.T.length); this.X0=new Uint8Array(this.X.length);} this.T0.set(this.T); this.X0.set(this.X); this.cmSnap=!!this.CM; this.fgSnap=!!this.FG; if(this.FG){ if(!this.FG0||this.FG0.length!==this.FG.length) this.FG0=new Float32Array(this.FG.length); this.FG0.set(this.FG); } if(this.CM){ if(!this.CM0||this.CM0.length!==this.CM.length){ this.CM0=new Int32Array(this.CM.length); this.CL0=new Int32Array(this.CM.length);} this.CM0.set(this.CM); this.CL0.set(this.CL); } this.sb=[1e9,1e9,-1,-1]; }
   restore(){
     const s=this.sb; this.sb=null; if(!s||s[2]<0) return; const W=this.w;
     for(let y=s[1];y<=s[3];y++){ const a=y*W+s[0], b=y*W+s[2]+1;
-      this.H.set(this.H0.subarray(a,b),a); this.T.set(this.T0.subarray(a*4,b*4),a*4); this.X.set(this.X0.subarray(a*4,b*4),a*4); }
+      this.H.set(this.H0.subarray(a,b),a); this.T.set(this.T0.subarray(a*4,b*4),a*4); this.X.set(this.X0.subarray(a*4,b*4),a*4);
+      if(this.FG){ if(this.fgSnap) this.FG.set(this.FG0.subarray(a,b),a); else this.FG.fill(1e9,a,b); }
+      if(this.CM){ if(this.cmSnap){ this.CM.set(this.CM0.subarray(a,b),a); this.CL.set(this.CL0.subarray(a,b),a); } else { this.CM.fill(0,a,b); this.CL.fill(0,a,b); } } }
     this.mark(s[0],s[1],s[2],s[3]);
   }
   hAt(x,y){ const xi=Math.round(x*this.q), yi=Math.round(y*this.q); if(xi<0||yi<0||xi>=this.w||yi>=this.h) return 0; return this.H[yi*this.w+xi]; }
@@ -278,15 +277,19 @@ function rope(S,a,b,o){
   const q=S.q, W=S.w, Hh=S.h;
   const ax=a.x*q, ay=a.y*q, bx=b.x*q, by=b.y*q, ar=a.r*q, br=b.r*q;
   if(ar<0.35&&br<0.35) return;
-  const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy, inv=L2>1e-9?1/L2:0, rm=Math.max(ar,br)+1.5;
+  const dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy, inv=L2>1e-9?1/L2:0, rm=Math.max(ar,br)+1.5+(o.mode===6?(o.reach||0)*q:0);
   const x0=Math.max(0,Math.floor(Math.min(ax,bx)-rm)), x1=Math.min(W-1,Math.ceil(Math.max(ax,bx)+rm));
   const y0=Math.max(0,Math.floor(Math.min(ay,by)-rm)), y1=Math.min(Hh-1,Math.ceil(Math.max(ay,by)+rm));
   if(x0>x1||y0>y1) return;
-  const pf=o.pf||PF.round, hs=o.hs==null?1:o.hs, tex=o.tex, fld=o.mode===5, ink=o.mode===3, qs=o.qs, an=S.anim, bf=o.bf, b0=o.birth||0, bq=o.bq||0;
+  const pf=o.pf||PF.round, hs=o.hs==null?1:o.hs, tex=o.tex, fld=o.mode===5, sdf=o.mode===6, reach=o.reach||0, ink=o.mode===3, qs=o.qs, an=S.anim, bf=o.bf, b0=o.birth||0, bq=o.bq||0;
   for(let y=y0;y<=y1;y++){ const py=y+.5-ay;
     for(let x=x0;x<=x1;x++){ const px=x+.5-ax;
       let t=(px*dx+py*dy)*inv; t=t<0?0:t>1?1:t;
       const qx=px-t*dx, qy=py-t*dy, d2=qx*qx+qy*qy, r=ar+(br-ar)*t;
+      if(sdf){ const d=Math.sqrt(d2); let s=(d-r)/q; if(s>=reach) continue; const i=y*W+x, G=S.G;
+        if(o.sk&&G[i]<1e8){ const h=Math.max(o.sk-Math.abs(G[i]-s),0)/o.sk; s=Math.min(G[i],s)-h*h*o.sk*0.25; }
+        if(s<G[i]){ if(G[i]>=1e8) S.GA.push(i); G[i]=s; S.GU[i]=a.u+(b.u-a.u)*t; S.GS[i]=((dx*py-dy*px)>=0?1:-1)*Math.min(2,d/Math.max(r,0.01)); if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } }
+        if(o.tint&&s<0.3&&o.tint>S.GT[i]){ S.GT[i]=o.tint; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } } continue; }
       if(fld){ if(d2>=r*r) continue; const i=y*W+x, qq=Math.sqrt(d2)/r, F=S.F; if(qq<F[i]){ if(F[i]>=9) S.FA.push(i); F[i]=qq; S.FU[i]=a.u+(b.u-a.u)*t; if(!S.FD[i]){ S.FD[i]=1; S.FL.push(i); } } continue; }
       if(ink){ const d=Math.sqrt(d2); if(d>r+0.5) continue; const qq=Math.min(1,d/Math.max(r,.01));
         const save=o.cov; if(!o.covf){ o.cov=(save==null?1:save)*clamp(r+0.5-d,0,1); }
@@ -313,6 +316,24 @@ function fieldFlush(S,o){
     if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
   L.length=0; if(x1>=0) S.mark(x0,y0,x1,y1);
 }
+// ---- signed distance to the stroke's edge (mode 6): outline / contour brushes classify each pixel once, from the union of all their shapes ----
+function sdfBegin(S){ const n=S.w*S.h; if(!S.G||S.G.length!==n){ S.G=new Float32Array(n).fill(1e9); S.GU=new Float32Array(n); S.GS=new Float32Array(n); S.GT=new Float32Array(n); S.GD=new Uint8Array(n); S.GL=[]; S.GA=[]; }
+  for(const i of S.GA){ S.G[i]=1e9; S.GT[i]=0; S.GD[i]=0; } S.GA.length=0; S.GL.length=0; }
+// stamp an arbitrary shape: fn(dx,dy) returns the signed distance (doc units) from its edge
+function sdfStamp(S,cx,cy,Rmax,fn,o){ const q=S.q,W=S.w,Hh=S.h, reach=o.reach||0, RR=(Rmax+reach)*q+1.5;
+  const x0=Math.max(0,Math.floor(cx*q-RR)),x1=Math.min(W-1,Math.ceil(cx*q+RR)),y0=Math.max(0,Math.floor(cy*q-RR)),y1=Math.min(Hh-1,Math.ceil(cy*q+RR)); if(x0>x1||y0>y1) return;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){ let s=fn((x+.5)/q-cx,(y+.5)/q-cy); if(s>=reach) continue; const i=y*W+x, G=S.G;
+    if(o.sk&&G[i]<1e8){ const h=Math.max(o.sk-Math.abs(G[i]-s),0)/o.sk; s=Math.min(G[i],s)-h*h*o.sk*0.25; }
+    if(s<G[i]){ if(G[i]>=1e8) S.GA.push(i); G[i]=s; S.GU[i]=o.u||0; S.GS[i]=0; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } }
+    if(o.tint&&s<0.5){ const tv=o.tint*clamp(0.5-s/(o.tsoft||0.6),0,1); if(tv>S.GT[i]){ S.GT[i]=tv; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } } } }
+  S.mark(x0,y0,x1,y1); }
+// cut a hole: fn(dx,dy) is the hole's signed distance; pixels inside it move outside the shape
+function sdfCarve(S,cx,cy,Rmax,fn){ const q=S.q,W=S.w,Hh=S.h, RR=Rmax*q+2;
+  const x0=Math.max(0,Math.floor(cx*q-RR)),x1=Math.min(W-1,Math.ceil(cx*q+RR)),y0=Math.max(0,Math.floor(cy*q-RR)),y1=Math.min(Hh-1,Math.ceil(cy*q+RR));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){ const i=y*W+x; if(S.G[i]>=1e8) continue; const h=-fn((x+.5)/q-cx,(y+.5)/q-cy); if(h>S.G[i]){ S.G[i]=h; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } } } }
+function sdfEach(S,fn){ const L=S.GL; if(!L||!L.length) return; const W=S.w; let x0=1e9,y0=1e9,x1=-1,y1=-1;
+  for(let k=0;k<L.length;k++){ const i=L[k]; S.GD[i]=0; const x=i%W, y=(i-x)/W; fn(i,x,y); if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  L.length=0; if(x1>=0) S.mark(x0,y0,x1,y1); }
 function sphere(S,cx,cy,r,base,o){ const p={x:cx,y:cy,r:r,u:0,base:base}; rope(S,p,p,o); }
 
 function carve(S,cx,cy,r,cz,irr){
@@ -1158,6 +1179,366 @@ defBrush({polish:0,id:'flowers',name:'Trailing Flowers',desc:'Curtains of hangin
   start(ctx,c){ c.d.next=ctx.P.size*2+c.rng()*10; c.d.side=1; c.d.fnext=8+c.rng()*20; c.d.vine=null; },
   seg(ctx,c,i){ if(ctx.P.style==='sculpted') return flowersSculpted(ctx,c,i); return flowersPrint(ctx,c,i); }});
 
+// ---------- outline-family helpers (signed-distance brushes) ----------
+const mkInk=A=>Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:[0,0,0],cov:1},A&&A.eid!=null?{eid:A.eid,beh:A.beh}:{});
+function inkPx(S,i,o,col,a,x,y,bt){ if(a<=0.004) return; o.c=col; o.cov=a>1?1:a; put(S,i,0,o,0,(x+.5)/S.q,(y+.5)/S.q,bt); }
+// a tapering path whose curvature tightens toward the tip (tendrils, hooks, scroll ends)
+function curlPath(x,y,ang,len,side,curl,w0,w1,N){ const pts=[]; let th=ang; const st=len/N;
+  for(let k=0;k<=N;k++){ const t=k/N; pts.push({x,y,r:Math.max(0.35,w0+(w1-w0)*Math.pow(t,0.8)),t,a:th});
+    th+=side*curl*(-0.35*(1-t)+3.2*t*t)/Math.max(1,len*0.22)*st; x+=Math.cos(th)*st; y+=Math.sin(th)*st; }
+  return pts; }
+function sdfPath(S,pts,u0,du,o){ for(let k=1;k<pts.length;k++){ const a=pts[k-1], b=pts[k]; rope(S,{x:a.x,y:a.y,r:a.r,u:u0+du*a.t,base:0},{x:b.x,y:b.y,r:b.r,u:u0+du*b.t,base:0},o); } }
+const tanAt=(c,j)=>{ const n=c.pts.length, a=c.pts[Math.max(0,Math.min(n-2,j-1))], b=c.pts[Math.max(1,Math.min(n-1,j))]; return Math.atan2(b.y-a.y,b.x-a.x); };
+const bOf=(ctx,c,u)=>ctx.S.anim&&c.d.an&&c.d.an.bf?c.d.an.bf(u):0;
+const blobFn=(Rb,seed,lobes,spikes)=>(dx,dy)=>{ const d=Math.hypot(dx,dy), th=Math.atan2(dy,dx), cx=Math.cos(th), sy=Math.sin(th);
+  let r=Rb*(0.8+lobes*(0.9*nz(cx*5+seed,sy*5)+0.4*nz(cx*16,sy*16+seed)));
+  for(const s of spikes){ let a=th-s[0]; a-=Math.round(a/6.2832)*6.2832; const f=Math.max(0,1-Math.abs(a)/s[2]); r+=Rb*s[1]*f*f; } return (d-r)*0.75; };
+// Merged outlines. CM = which stroke's shape owns a pixel, CL = which stroke's line is drawn there.
+// A new line is skipped inside another stroke's shape; an older line inside the new shape is erased, so overlapping strokes read as one contour.
+const cmId=(ctx,c)=>(((ctx.st.seed|0)%1000003+1000003)%1000003)*8+(c.k||0)+1;
+function mergeFlush(ctx,c,f){ const S=ctx.S, q=S.q, n=S.H.length, A=c.d.an||NOANIM, bf=A.bf, an=S.anim;
+  if(!S.CM||S.CM.length!==n){ S.CM=new Int32Array(n); S.CL=new Int32Array(n); }
+  const CM=S.CM, CL=S.CL, me=cmId(ctx,c), oL=mkInk(A), oE={eid:A.eid,beh:A.beh}, lwp=f.lw*q, off=(f.pos==='in'?-0.5:f.pos==='out'?0.5:0)*lwp+(f.gap||0)*q,
+    claim=(f.claim||0)*q, dbl=f.dbl?f.dbl*q:0, inner=f.inner?f.inner*q:0, merge=f.merge!==false;
+  sdfEach(S,(i,x,y)=>{ let sp=S.G[i]*q; if(f.wob) sp+=f.wob(x,y); const bt=an&&bf?bf(S.GU[i]):0, cm=CM[i], fa=clamp(0.5-sp,0,1), ca=clamp(0.5-(sp-claim),0,1);
+    if(merge&&ca>0.5&&CL[i]&&CL[i]!==me){ if(an) layerSwap(S,i,oE,bt); const j=i*4; S.T[j+3]=0; S.X[j+1]=0; if(S.EI) S.EI[i]=0; CL[i]=0; }
+    if(f.pre) f.pre(i,x,y,sp,bt);
+    if(fa>0&&f.fill) f.fill(i,x,y,sp,fa,bt);
+    if(lwp>0&&!(merge&&cm&&cm!==me)){ let a=clamp(lwp*0.5+0.5-Math.abs(sp-off),0,1);
+      if(dbl) a=Math.max(a,clamp(lwp*0.5+0.5-Math.abs(sp-off-dbl),0,1));
+      if(inner) a=Math.max(a,(f.innerA||1)*clamp(lwp*0.45+0.5-Math.abs(sp+inner),0,1));
+      if(a>0.004){ inkPx(S,i,oL,f.line,a,x,y,bt); CL[i]=me; } }
+    if(ca>0.5&&!cm) CM[i]=me; }); }
+function eyeCarve(S,x,y,a,ea,eb){ const ca=Math.cos(a), sa=Math.sin(a);
+  sdfCarve(S,x,y,ea+1,(dx,dy)=>{ const lx=dx*ca+dy*sa, ly=-dx*sa+dy*ca, b=Math.max(0.2,eb*(1-0.55*clamp(lx/ea,-1,1))); return (Math.hypot(lx/ea,ly/b)-1)*b; }); }
+
+// 25 Mixed-Media Ink — embossed metallic ink with stippled edges, one neon outline around everything it touches, cloudy blooms, washes, pink beads
+function mixReach(P){ const R=P.size*0.5; return Math.max(P.gap+P.lineW+P.rough*R*0.15+1, P.wash>0?P.washW*R+1:0); }
+function inkBloom(ctx,c,p,Rb){ const rng=c.rng, n=2+Math.floor(rng()*4), sp=[];
+  for(let k=0;k<n;k++) sp.push([rng()*6.2832,0.25+0.6*rng(),0.07+0.12*rng()]);
+  sdfStamp(ctx.S,p.x,p.y,Rb*2.3,blobFn(Rb,rng()*40,1,sp),{reach:c.d.o.reach,u:p.u,tint:1,tsoft:Rb*0.6}); }
+function inkCloud(ctx,c,p,Rc){ const P=ctx.P, S=ctx.S, rng=c.rng, sd=rng()*60, c1=hex2rgb(P.bloomColor), c2=hex2rgb(P.washColor2), t=rng(), col=[0,1,2].map(k=>c1[k]+(c2[k]-c1[k])*t), al=0.6+0.35*rng();
+  const o=Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:col,covf:(qq,x,y)=>{ const e=qq*1.25+0.55*nz(x*1.6+sd,y*1.6)+0.18*nz(x*6,y*6+sd)-0.1; return al*sstep(1,0.6,e)*sstep(1,0.9,qq)*(0.6+0.4*(hash2(Math.floor(x*2),Math.floor(y*2))>0.35?1:0.3)); }},S.anim?AT(ctx,c.B(p.u)+0.06,3):NOANIM);
+  sphere(S,p.x+(rng()-0.5)*Rc*0.6,p.y+(rng()-0.5)*Rc*0.6,Rc*1.3,0,o); }
+function inkCircle(ctx,c,p,ang){ const P=ctx.P, R=P.size*0.5, rng=c.rng, rad=R*(2.2+4.5*rng())*P.circleSize, side=rng()<0.5?1:-1, off=rad*(0.3+0.75*rng()),
+    cx=p.x-Math.sin(ang)*side*off, cy=p.y+Math.cos(ang)*side*off, spiral=rng()<P.spirals, turns=spiral?1.3+0.9*rng():0.85+0.3*rng(), a0=Math.atan2(p.y-cy,p.x-cx), dn=rng()<0.5?1:-1, w=R*(0.2+0.35*rng()), N=Math.ceil(turns*40), sd=rng()*30, pts=[];
+  for(let k=0;k<=N;k++){ const t=k/N, a=a0+dn*t*turns*6.2832, rr=rad*(spiral?1-0.8*t:1)*(1+0.1*nz(Math.cos(a)*1.5+sd,Math.sin(a)*1.5)); pts.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,r:Math.max(0.5,w*(0.6+0.7*Math.sin(Math.PI*Math.min(1,t*1.1)))),t}); }
+  sdfPath(ctx.S,pts,p.u,rad*2.5,c.d.o); }
+function inkBeads(ctx,c,j,dir){ const P=ctx.P, S=ctx.S, R=P.size*0.5, rng=c.rng, p=c.pts[j], ang=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI, L=R*(4+6*rng()), dc=hex2rgb(P.dotColor);
+  const pts=curlPath(p.x,p.y,ang,L,rng()<0.5?1:-1,0.35,R*0.22,R*0.12,10), A=S.anim?AT(ctx,c.B(p.u)+0.04,3):NOANIM;
+  const line=Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:dc},A); for(let k=1;k<pts.length;k++) rope(S,{x:pts[k-1].x,y:pts[k-1].y,r:pts[k-1].r,u:0,base:0},{x:pts[k].x,y:pts[k].y,r:pts[k].r,u:0,base:0},line);
+  const nb=1+Math.floor(rng()*2.5); for(let b=0;b<nb;b++){ const q=pts[Math.min(pts.length-1,Math.floor((0.3+0.7*(b+1)/nb)*pts.length))], rr=R*(0.9+0.7*rng()), sd=rng()*50;
+    sphere(S,q.x,q.y,rr,0,Object.assign({mode:3,mat:M.INK,mult:0.25,iid:++INKID,c:dc,covf:(qq,x,y)=>sstep(1,0.8,qq+0.15*nz(x*2+sd,y*2))*(hash2(Math.floor(x*1.6),Math.floor(y*1.6))>0.2?0.95:0.45)},A)); } }
+defBrush({polish:0,id:'mixink',name:'Mixed-Media Ink',desc:'Embossed metallic ink with stippled edges, wrapped in one neon outline that merges wherever lines meet, with cloudy blooms, washes and pink beads.',
+  defaults:{size:13,color:'#2fae96',metal:0.5,speckle:0.6,emboss:0.7,edgeSpeck:0.75,density:1,line:'#ff45cf',lineW:2.2,gap:0.7,rough:0.5,merge:true,circles:0.6,circleSize:1.5,spirals:0.35,blooms:0.5,bloomColor:'#1c2747',bloomSize:1.6,clouds:0.5,
+    wash:0.6,washColor:'#93ab9f',washColor2:'#8c5a86',washW:3.2,dots:0.35,dotColor:'#f0249a',pool:0.85,thin:0.5,poolGap:0.8,wvar:0.8,wfreq:0.8,taperIn:0.3,taperOut:0.45,pressure:0.6,smooth:0.4},
+  scene:{bg:'#f3ebdd',bgType:1,shadowStr:0,ao:0,micro:0,grain:0.07},
+  ui:[{k:'color',l:'Ink colour',t:'c',sw:['#2fae96','#2f9fb0','#9fb5a6','#232323','#7d6a9e','#c9a227']},{k:'metal',l:'Metallic sheen',t:'r',min:0,max:1,st:.01},{k:'emboss',l:'Embossed crinkle',t:'r',min:0,max:1,st:.01},{k:'speckle',l:'Grain',t:'r',min:0,max:1,st:.01},{k:'edgeSpeck',l:'Black stipple at edges',t:'r',min:0,max:1,st:.01},{k:'density',l:'Fill density',t:'r',min:0.1,max:1,st:.01},
+    {k:'line',l:'Outline colour',t:'c',sw:['#ff45cf','#ff2f8e','#ff7a1a','#2fd0ff','#ffffff','#111111']},{k:'lineW',l:'Outline width',t:'r',min:0,max:5,st:.05},{k:'gap',l:'Outline gap',t:'r',min:0,max:6,st:.05},{k:'merge',l:'Merge outlines where strokes meet',t:'b'},{k:'rough',l:'Rough edges',t:'r',min:0,max:1.5,st:.01},
+    {k:'circles',l:'Circles around the stroke',t:'r',min:0,max:1.5,st:.01},{k:'circleSize',l:'Circle size',t:'r',min:0.3,max:3,st:.01},{k:'spirals',l:'Spirals',t:'r',min:0,max:1,st:.01},
+    {k:'blooms',l:'Ink blooms',t:'r',min:0,max:1.5,st:.01},{k:'bloomColor',l:'Bloom colour',t:'c',sw:['#1c2747','#3b2a4f','#5b3f6b','#0f1a1f']},{k:'bloomSize',l:'Bloom size',t:'r',min:0.3,max:3,st:.01},{k:'clouds',l:'Ink clouds',t:'r',min:0,max:1,st:.01},
+    {k:'wash',l:'Watercolour wash',t:'r',min:0,max:1,st:.01},{k:'washColor',l:'Wash colour',t:'c',sw:['#93ab9f','#b7c7cf','#c9b9a3','#9fc2b8']},{k:'washColor2',l:'Second wash colour',t:'c',sw:['#8c5a86','#7d8fa6','#c29aa8','#8aa38f']},{k:'washW',l:'Wash spread',t:'r',min:0.5,max:5,st:.05},
+    {k:'dots',l:'Beads and dots',t:'r',min:0,max:1.5,st:.01},{k:'dotColor',l:'Bead colour',t:'c',sw:['#f0249a','#ff45cf','#1c2747','#2fae96']}],
+  start(ctx,c){ sdfBegin(ctx.S); c.d.o={mode:6,reach:mixReach(ctx.P)}; c.d.an=AB(ctx,c,3); c.d.nb=ctx.P.size*(1+c.rng()*4); c.d.nc=ctx.P.size*(0.5+c.rng()*2); },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng; ropeSeg(ctx,c,i,c.d.o,false,1); const p=c.pts[i];
+    if(P.blooms>0&&p.u>=c.d.nb){ c.d.nb=p.u+R*(12+26*rng())/P.blooms; if(rng()<0.7){ const Rb=Math.max(p.r,R*0.6)*P.bloomSize*(0.8+0.8*rng()); if(P.clouds>0&&rng()<P.clouds) inkCloud(ctx,c,p,Rb*(2+2*rng())); inkBloom(ctx,c,p,Rb); } }
+    if(P.circles>0&&p.u>=c.d.nc){ c.d.nc=p.u+R*(8+24*rng())/P.circles; if(rng()<0.8) inkCircle(ctx,c,p,tanAt(c,i)); }
+    if(c.final&&i===c.pts.length-1&&c.pts.length>3){ if(P.blooms>0&&rng()<0.5*P.blooms) inkBloom(ctx,c,p,R*P.bloomSize*(1+0.6*rng()));
+      if(P.dots>0){ if(rng()<0.55*P.dots) inkBeads(ctx,c,c.pts.length-1,1); if(rng()<0.3*P.dots) inkBeads(ctx,c,0,-1); } } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5;
+    const fc=cOf(P), bc=hex2rgb(P.bloomColor), w1=hex2rgb(P.washColor), w2=hex2rgb(P.washColor2), hi=[150,226,205], sv=[206,214,208], dk=[14,18,24];
+    const A=c.d.an||NOANIM, oW=mkInk(A), oF=mkInk(A), sd0=(ctx.st.seed%89)*1.7, ww=Math.max(0.5,P.washW*R), col=[0,0,0], wc=[0,0,0];
+    mergeFlush(ctx,c,{line:hex2rgb(P.line),lw:P.lineW,pos:'out',gap:P.gap,claim:P.gap,merge:P.merge!==false,
+      wob:(x,y)=>P.rough*R*0.14*q*nz((x+.5)/q*0.9+sd0,(y+.5)/q*0.9),
+      pre:(i,x,y,sp,bt)=>{ const s=sp/q; if(P.wash<=0||s<=-0.5||s>=ww) return; const xd=(x+.5)/q, yd=(y+.5)/q, m=sstep(-0.3,0.25,nz(xd*0.11+sd0,yd*0.11)); if(m<=0) return;
+        const f=clamp(1-s/ww,0,1), a=P.wash*0.75*m*Math.pow(f,0.5)*(0.7+0.3*nz(xd*1.5,yd*1.5+sd0)), t=sstep(-0.3,0.3,nz(xd*0.08,yd*0.08+sd0*2));
+        for(let k=0;k<3;k++) wc[k]=w1[k]+(w2[k]-w1[k])*t; inkPx(S,i,oW,wc,a,x,y,bt+0.04); },
+      fill:(i,x,y,sp,fa0,bt)=>{ const xd=(x+.5)/q, yd=(y+.5)/q, g=nz(xd*13+sd0,yd*13), af=clamp(0.5-(sp+P.rough*q*0.7*g*Math.min(1,R*0.25)),0,1); if(af<=0) return;
+        const tn=S.GT[i], mt=P.metal*clamp(0.5+0.9*nz(xd*0.45+sd0,yd*0.45),0,1), em=nz(xd*5+sd0,yd*5)-nz(xd*5+sd0+0.35,yd*5+0.35), gv=P.speckle*(20*g+26*(hash2(Math.floor(xd*2.2)+1,Math.floor(yd*2.2)+5)-0.5));
+        for(let k=0;k<3;k++){ let v=fc[k]+(sv[k]-fc[k])*mt*0.5; v+=(hi[k]-v)*clamp(em*2.2*P.emboss,0,0.8)-v*clamp(-em*1.6*P.emboss,0,0.45); v+=(bc[k]-v)*tn; if(tn>0) v+=(hash2(Math.floor(xd*1.8),Math.floor(yd*1.8)+3)-0.5)*50*tn; col[k]=clamp(v+gv,0,255); }
+        const h=hash2(Math.floor(xd*1.5)+7,Math.floor(yd*1.5)+11), depth=clamp(-S.G[i]/(R*0.5+0.5),0,1), side=S.GS[i]>0?1:S.GS[i]<0?0.3:0.65, pe=P.edgeSpeck*(0.75*side*(1-depth)*(1-depth)+0.04);
+        let a=af; if(h<pe){ col[0]=dk[0]; col[1]=dk[1]; col[2]=dk[2]; } else if(P.density<1) a*=P.density+(1-P.density)*(h<pe*3+0.05?1:0);
+        inkPx(S,i,oF,col,a,x,y,bt); } }); },
+  end(ctx,c){ const P=ctx.P, S=ctx.S; if(P.dots<=0||!c.total||c.pts.length<2) return; const R=P.size*0.5, rng=c.rng, dc=hex2rgb(P.dotColor), n=Math.min(40,Math.round(P.dots*c.total/(R*10)));
+    for(let k=0;k<n;k++){ const j=Math.floor(rng()*c.pts.length), p=c.pts[j], an=tanAt(c,j)+(rng()<0.5?1:-1)*1.5708, d=p.r+R*(0.8+3.5*rng()*rng()), rr=R*(0.08+0.3*rng()*rng());
+      sphere(S,p.x+Math.cos(an)*d,p.y+Math.sin(an)*d,rr,0,Object.assign({mode:3,mat:M.INK,mult:0.3,iid:++INKID,c:dc,covf:(qq,x,y)=>sstep(1,0.8,qq+0.2*nz(x*9,y*9))},S.anim?AT(ctx,c.B(p.u)+0.03,3):NOANIM)); } }});
+
+// 26 Nouveau Flourish — crescent swashes with curling tendrils and thorns; solid ink or a fine outline that merges across strokes
+function nvTendril(ctx,c,p,ang,side,kind){ const P=ctx.P, R=P.size*0.5, rng=c.rng, r=Math.max(p.r*(c.d.o.rf?c.d.o.rf(p.u):1),R*0.25), nx=-Math.sin(ang)*side, ny=Math.cos(ang)*side, x=p.x+nx*r*0.4, y=p.y+ny*r*0.4;
+  let pts, L;
+  if(kind==='thorn'){ L=R*(1.6+2*rng())*P.tlen; pts=curlPath(x,y,ang+side*(0.45+0.5*rng()),L,side,0.3*P.curl,Math.max(r*0.55,R*0.3),R*0.03,7); }
+  else if(kind==='hook'){ L=R*(2.5+3.5*rng())*P.tlen; pts=curlPath(p.x,p.y,ang,L,side,0.9*P.curl,Math.max(p.r,R*0.18),R*0.04,Math.max(8,Math.ceil(L/(R*0.25)))); }
+  else { L=R*(4+7*rng())*P.tlen; pts=curlPath(x,y,ang+side*(0.3+0.6*rng()),L,rng()<0.3?-side:side,P.curl,Math.max(r*0.55,R*0.32)*(0.8+0.4*rng()),R*0.05,Math.max(10,Math.ceil(L/(R*0.25)))); }
+  sdfPath(ctx.S,pts,p.u,L*0.5,c.d.o); const tip=pts[pts.length-1];
+  if(kind!=='thorn'&&rng()<P.balls) sphere(ctx.S,tip.x,tip.y,R*(0.1+0.1*rng()),0,c.d.o);
+  if(kind==='vine'&&rng()<0.35){ const m=pts[Math.floor(pts.length*0.45)]; sdfPath(ctx.S,curlPath(m.x,m.y,m.a-side*0.8,L*0.45,-side,P.curl,m.r*0.6,R*0.04,8),p.u+L*0.2,L*0.3,c.d.o); } }
+defBrush({polish:0,id:'nouveau',name:'Nouveau Flourish',desc:'Art Nouveau swashes: crescent strokes that sprout curling tendrils and thorns, in solid ink or as a fine outline that merges where strokes overlap.',
+  defaults:{size:20,outlined:0,mixStrokes:false,color:'#363636',line:'#151515',paper:'#ffffff',knock:true,lineW:1.1,inner:0,pinch:0.6,period:1,tendrils:0.55,curl:0.85,tlen:1.2,thorns:0.35,eyes:0.4,balls:0.15,taperIn:0.6,taperOut:0.75,wvar:0.2,wfreq:0.6,pressure:0.7,smooth:0.45},
+  scene:{bg:'#ffffff',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.02},
+  ui:[{k:'outlined',l:'Outlined (0 solid, 1 fine outline)',t:'r',min:0,max:1,st:.01},{k:'mixStrokes',l:'Mix solid and outlined strokes',t:'b'},{k:'color',l:'Ink',t:'c',sw:['#363636','#111111','#2b2a33','#5a3d2b','#1d3b38','#7a1f2b']},
+    {k:'line',l:'Outline colour',t:'c',sw:['#151515','#363636','#5a3d2b','#ffffff']},{k:'knock',l:'Outline hides what is under it',t:'b'},{k:'paper',l:'Inside colour',t:'c',sw:['#ffffff','#f4efe4','#efe9dd']},{k:'lineW',l:'Outline width',t:'r',min:0.4,max:4,st:.05},{k:'inner',l:'Inner contour',t:'r',min:0,max:1,st:.01},
+    {k:'pinch',l:'Crescent pinch',t:'r',min:0,max:1,st:.01},{k:'period',l:'Crescent length',t:'r',min:0.3,max:3,st:.01},{k:'tendrils',l:'Tendrils',t:'r',min:0,max:1.5,st:.01},{k:'curl',l:'Curl',t:'r',min:0,max:1.6,st:.01},{k:'tlen',l:'Tendril length',t:'r',min:0.3,max:2.5,st:.01},
+    {k:'thorns',l:'Thorns',t:'r',min:0,max:1.5,st:.01},{k:'balls',l:'Bead tips',t:'r',min:0,max:1,st:.01},{k:'eyes',l:'Eye cut-outs',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5, per=R*16*P.period, ph=c.rng()*per, pn=P.pinch; sdfBegin(ctx.S);
+    c.d.o={mode:6,reach:1.5,rf:pn>0?(u=>{ const s=0.5-0.5*Math.cos(6.2832*(u+ph)/per); return 1-pn+pn*(0.08+0.92*Math.pow(s,1.5)); }):null};
+    c.d.an=AB(ctx,c,3); c.d.nt=R*(2+4*c.rng()); c.d.nh=R*(3+6*c.rng()); c.d.side=1; c.d.per=per;
+    c.d.ot=P.mixStrokes?(mulberry(ctx.st.seed*7+3)()<0.5?0:(P.outlined>0.01?P.outlined:1)):P.outlined; },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng; ropeSeg(ctx,c,i,c.d.o,false,1); const p=c.pts[i], ang=tanAt(c,i);
+    if(P.tendrils>0&&p.u>=c.d.nt){ c.d.nt=p.u+R*(5+12*rng())/P.tendrils; if(rng()<0.65) c.d.side=-c.d.side; nvTendril(ctx,c,p,ang,c.d.side,'vine'); }
+    if(P.thorns>0&&p.u>=c.d.nh){ c.d.nh=p.u+R*(4+10*rng())/P.thorns; nvTendril(ctx,c,p,ang,rng()<0.5?1:-1,'thorn'); }
+    if(c.final&&i===c.pts.length-1){
+      if(P.tendrils>0&&rng()<0.4+0.4*Math.min(1,P.tendrils)) nvTendril(ctx,c,p,ang,rng()<0.5?1:-1,'hook');
+      if(P.tendrils>0&&rng()<0.3*P.tendrils) nvTendril(ctx,c,c.pts[0],tanAt(c,1)+Math.PI,rng()<0.5?1:-1,'hook');
+      if(P.eyes>0){ let last=-1e9; const rf=c.d.o.rf||(()=>1);
+        for(let j=1;j<c.pts.length-1;j++){ const q=c.pts[j], re=q.r*rf(q.u); if(re<R*0.6||rf(q.u)<0.93||q.u-last<c.d.per*0.6) continue; last=q.u; if(rng()>P.eyes*0.7) continue;
+          const a=tanAt(c,j), off=(rng()-0.5)*re*0.5; eyeCarve(ctx.S,q.x-Math.sin(a)*off,q.y+Math.cos(a)*off,a,re*(0.7+0.5*rng()),re*(0.14+0.1*rng())); } } } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim;
+    const t=c.d.ot; if(t<0.01){ const fc=cOf(P), oF=mkInk(A); sdfEach(S,(i,x,y)=>inkPx(S,i,oF,fc,clamp(0.5-S.G[i]*q,0,1),x,y,an&&bf?bf(S.GU[i]):0)); return; }
+    const pc=hex2rgb(P.paper), oK=mkInk(A), fc=cOf(P), lc=hex2rgb(P.line);
+    mergeFlush(ctx,c,{line:[0,1,2].map(k=>fc[k]+(lc[k]-fc[k])*t),lw:P.lineW+Math.pow(1-t,1.5)*R*1.6,pos:'in',inner:P.inner>0?R*(0.22+0.25*P.inner):0,innerA:P.inner,
+      fill:P.knock?((i,x,y,sp,fa,bt)=>inkPx(S,i,oK,pc,fa,x,y,bt)):null}); }});
+
+// 27 Plaster Scrolls — monoprinted charcoal scrolls on an aged plaster wall: cross-striated texture, cupped curl ends, faded layers, long runs, chalk ghost lines
+function plDrip(ctx,c,p,op){ const P=ctx.P, S=ctx.S, R=P.size*0.5, rng=c.rng, L=R*(4+14*Math.pow(rng(),1.3))*P.dripLen, w=R*(0.15+0.45*rng()*rng()), x=p.x+(rng()-0.5)*p.r*1.4, y0=p.y+p.r*0.4, al=(0.25+0.35*rng())*op, sd=rng()*50;
+  const o=Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:cOf(P),covf:(qq,xd,yd)=>{ const f=clamp((yd-y0)/L,0,1); return al*(1-f*f)*sstep(1,0.7,qq)*(0.65+0.35*nz(xd*3+sd,yd*0.2)); }},S.anim?AT(ctx,c.B(p.u)+0.1,3):NOANIM);
+  rope(S,{x,y:y0,r:w,u:0,base:0},{x:x+(rng()-0.5)*w*0.4,y:y0+L,r:w*0.75,u:0,base:0},o); }
+function plEnd(ctx,c,j,dir){ const P=ctx.P, R=P.size*0.5, rng=c.rng, p=c.pts[j], ang=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI;
+  const k0=c.pts[Math.max(0,Math.min(c.pts.length-1,j-dir*6))], turn=(Math.atan2(p.y-k0.y,p.x-k0.x)-ang); let side=Math.sin(turn)>0?-1:1; if(rng()<0.25) side=-side;
+  const L=R*(13+7*rng())*P.leafSize, base=Math.max(p.r,R*0.65), pts=curlPath(p.x,p.y,ang,L,side,0.78+0.22*rng(),base,base,34);
+  for(const q of pts) q.r=base*(1+P.cup*1.7*sstep(0.3,0.78,q.t))*(q.t>0.86?1-0.75*(q.t-0.86)/0.14:1);
+  sdfPath(ctx.S,pts,p.u,L*0.4,c.d.o);
+  if(rng()<P.leaves*0.6){ let cx=0,cy=0,n=0; for(const q of pts) if(q.t>0.5){ cx+=q.x; cy+=q.y; n++; } cx/=n; cy/=n; const Rb=R*(1+0.6*rng())*P.leafSize;
+    sdfStamp(ctx.S,cx,cy,Rb*1.8,blobFn(Rb,rng()*40,1.3,[[rng()*6.28,0.4,0.5]]),{reach:c.d.o.reach,u:p.u+L*0.4}); } }
+defBrush({polish:0,id:'plaster',name:'Plaster Scrolls',desc:'Monoprinted charcoal scrolls on an aged plaster wall: cross-striated texture, cupped curl ends, faded layers, long paint runs and chalk ghost lines.',
+  defaults:{size:20,color:'#2a2927',opacity:0.95,fadeVar:0.45,dry:0.65,mottle:0.45,rag:0.5,cup:0.8,leaves:0.5,leafSize:1,drips:0.6,dripLen:1,ghost:0.65,ghostColor:'#f6f3ec',ghostOff:3.2,ghostAng:-35,taperIn:0.12,taperOut:0.08,wvar:0.2,wfreq:0.5,pressure:0.5,smooth:0.5},
+  scene:{bg:'#cdc9bf',bgType:7,shadowStr:0,ao:0,micro:0,grain:0.05},
+  ui:[{k:'color',l:'Paint',t:'c',sw:['#2a2927','#1c1c1c','#4a4845','#5b5f63','#3b3026','#6d6a63']},{k:'opacity',l:'Opacity',t:'r',min:0.2,max:1,st:.01},{k:'fadeVar',l:'Faded layers',t:'r',min:0,max:0.9,st:.01},{k:'dry',l:'Print striations',t:'r',min:0,max:1,st:.01},{k:'mottle',l:'Missed patches',t:'r',min:0,max:1,st:.01},{k:'rag',l:'Ragged edge',t:'r',min:0,max:1.5,st:.01},
+    {k:'cup',l:'Cupped curl ends',t:'r',min:0,max:1.5,st:.01},{k:'leafSize',l:'Curl size',t:'r',min:0.4,max:2.5,st:.01},{k:'leaves',l:'Leaf blots',t:'r',min:0,max:1,st:.01},{k:'drips',l:'Paint runs',t:'r',min:0,max:1.5,st:.01},{k:'dripLen',l:'Run length',t:'r',min:0.2,max:3,st:.01},
+    {k:'ghost',l:'Ghost lines',t:'r',min:0,max:1,st:.01},{k:'ghostColor',l:'Ghost colour',t:'c',sw:['#f6f3ec','#ffffff','#e9e2d0','#cfd6dc']},{k:'ghostOff',l:'Ghost offset',t:'r',min:0,max:6,st:.05},{k:'ghostAng',l:'Ghost direction',t:'r',min:-180,max:180,st:1}],
+  start(ctx,c){ const P=ctx.P; sdfBegin(ctx.S); c.d.o={mode:6,reach:1.5}; c.d.an=AB(ctx,c,3); c.d.nd=P.size*(1+3*c.rng()); c.d.op=P.opacity*(1-P.fadeVar*Math.pow(mulberry(ctx.st.seed*13+5)(),1.5)); },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng; ropeSeg(ctx,c,i,c.d.o,false,1); const p=c.pts[i];
+    if(P.drips>0&&p.u>=c.d.nd){ c.d.nd=p.u+R*(2+10*rng())/P.drips; if(rng()<0.65) plDrip(ctx,c,p,c.d.op*(1.4-c.d.op*0.5)); }
+    if(c.final&&i===c.pts.length-1&&c.pts.length>3&&P.leafSize>0){ if(P.cup>0||P.leaves>0){ plEnd(ctx,c,c.pts.length-1,1); if(rng()<0.45) plEnd(ctx,c,0,-1); } } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, W=S.w, Hh=S.h, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, fc=cOf(P), gc=hex2rgb(P.ghostColor), sd0=(ctx.st.seed%89)*1.9, col=[0,0,0], op=c.d.op;
+    if(P.ghost>0&&S.GL.length){ const oG=mkInk(A), ga=P.ghostAng*Math.PI/180, gx=Math.round(Math.cos(ga)*P.ghostOff*R*q), gy=Math.round(Math.sin(ga)*P.ghostOff*R*q), lw=Math.max(1,0.9*q); let x0=1e9,y0=1e9,x1=-1,y1=-1;
+      for(const i of S.GL){ const x=i%W, y=(i-x)/W, tx=x+gx, ty=y+gy; if(tx<0||ty<0||tx>=W||ty>=Hh) continue; const sp=S.G[i]*q+q*0.8*nz((x+.5)/q*1.2+sd0,(y+.5)/q*1.2);
+        const a=P.ghost*(1.1*clamp(lw*0.5+0.5-Math.abs(sp+lw*0.6),0,1)+0.14*clamp(0.5-sp,0,1)); if(a<=0.004) continue;
+        inkPx(S,ty*W+tx,oG,gc,a,tx,ty,an&&bf?bf(S.GU[i])+0.1:0); if(tx<x0)x0=tx; if(tx>x1)x1=tx; if(ty<y0)y0=ty; if(ty>y1)y1=ty; }
+      if(x1>=0) S.mark(x0,y0,x1,y1); }
+    const oF=mkInk(A);
+    sdfEach(S,(i,x,y)=>{ const xd=(x+.5)/q, yd=(y+.5)/q, e=S.G[i]*q+P.rag*q*R*0.08*(0.6*nz(xd*2.2+sd0,yd*2.2)+0.4*nz(xd*9,yd*9+sd0)); const a=clamp(0.5-e,0,1); if(a<=0) return;
+      const v=S.GS[i], u=S.GU[i], st=(v!==0?0.55*nz(u*16+sd0,v*1.5+nz(u*0.8,v)*3)+0.45*nz(u*34,v*4+sd0):nz(xd*9+sd0,yd*1.5))*sstep(-0.2,0.4,nz(u*0.9+sd0*2,v*2+3)), fine=nz(xd*11+sd0,yd*11), fl=nz(xd*1.6+sd0*1.3,yd*1.6)+0.35*nz(xd*5,yd*5+sd0);
+      const tex=clamp(1-0.5*P.dry*sstep(0.05,0.5,st+0.2*fine)-0.8*P.mottle*sstep(0.3,0.62,fl),0.05,1);
+      for(let k=0;k<3;k++) col[k]=fc[k]+(140-fc[k])*(1-tex)*0.3;
+      inkPx(S,i,oF,col,a*op*tex,x,y,an&&bf?bf(S.GU[i]):0); }); }});
+
+// 28 Contour Cutout — wobbly strokes merge into one shape: a window cut into an image with a drop shadow, a contour line, or both
+const CUTPAL={portrait:[[0,'#2e211c'],[0.18,'#6b4c3f'],[0.36,'#b58e7b'],[0.5,'#e2bba6'],[0.62,'#f0cdbf'],[0.72,'#e6a6a3'],[0.84,'#f7efea'],[1,'#c6c7cc']],
+  chrome:[[0,'#15171b'],[0.2,'#5a616b'],[0.4,'#d9dee4'],[0.5,'#ffffff'],[0.62,'#8c949e'],[0.8,'#2c3036'],[1,'#b8c0c8']],
+  pearl:[[0,'#cdb8d6'],[0.25,'#f3e3ea'],[0.5,'#ffffff'],[0.7,'#cfe3ec'],[0.85,'#f2d9c8'],[1,'#d9d2ea']],
+  sunset:[[0,'#2b1838'],[0.3,'#9b3f5c'],[0.55,'#f08a5d'],[0.75,'#f9c784'],[1,'#fff1d6']]};
+const CUTRGB={}; for(const k in CUTPAL) CUTRGB[k]=CUTPAL[k].map(s=>[s[0],hex2rgb(s[1])]);
+function cutCol(P,xd,yd,out){ const st=CUTRGB[P.image]||CUTRGB.portrait, sc=1/Math.max(0.2,P.imgScale); let f;
+  if(P.image==='chrome') f=0.5+0.5*Math.sin(yd*0.02*sc+4*nz(xd*0.1*sc,yd*0.1*sc)+1.5*nz(xd*0.35*sc,yd*0.35*sc));
+  else f=0.5+0.75*nz(xd*0.11*sc,yd*0.11*sc+3)+0.3*nz(xd*0.3*sc+5,yd*0.3*sc)+0.06*nz(xd*1.2*sc,yd*1.2*sc);
+  f=clamp(f,0,1); let k=1; while(k<st.length-1&&st[k][0]<f) k++; const a=st[k-1], b=st[k], t=clamp((f-a[0])/Math.max(1e-4,b[0]-a[0]),0,1);
+  for(let m=0;m<3;m++) out[m]=a[1][m]+(b[1][m]-a[1][m])*t; return out; }
+function curledEnds(ctx,c,prob,curl,wMin,wEnd){ const P=ctx.P, R=P.size*0.5, rng=c.rng; if(c.pts.length<4) return;
+  for(const [j,dir] of [[c.pts.length-1,1],[0,-1]]){ if(rng()>prob*(dir>0?0.9:0.5)) continue;
+    const p=c.pts[j], ang=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI, L=R*(2+3*rng()); sdfPath(ctx.S,curlPath(p.x,p.y,ang,L,rng()<0.5?1:-1,curl,Math.max(p.r,R*wMin),R*wEnd,12),p.u,L*0.4,c.d.o); } }
+defBrush({polish:0,id:'contour',name:'Contour Cutout',desc:'Wobbly strokes merge into one shape, shown as a window cut into an image with a soft drop shadow, as a contour line, or both.',
+  defaults:{size:24,style:'cutout',image:'portrait',imgScale:1,line:'#222222',lineW:1.2,shadow:0.7,shadowColor:'#d2d2d2',shadowOff:1,shadowAng:125,curls:0.5,merge:true,wvar:0.4,wfreq:0.6,pool:0.5,thin:0.3,taperIn:0.12,taperOut:0.2,pressure:0.5,smooth:0.5},
+  scene:{bg:'#ffffff',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.02},
+  ui:[{k:'style',l:'Style',t:'s',o:[['cutout','Cut-out'],['line','Contour line'],['both','Both']]},{k:'image',l:'Image inside',t:'s',o:[['portrait','Portrait'],['chrome','Chrome'],['pearl','Pearl'],['sunset','Sunset']]},{k:'imgScale',l:'Image scale',t:'r',min:0.3,max:3,st:.01},
+    {k:'line',l:'Line colour',t:'c',sw:['#222222','#ffffff','#ff45cf','#3a6fd0']},{k:'lineW',l:'Line width',t:'r',min:0.4,max:5,st:.05},{k:'merge',l:'Merge overlapping strokes',t:'b'},
+    {k:'shadow',l:'Drop shadow',t:'r',min:0,max:1,st:.01},{k:'shadowColor',l:'Shadow colour',t:'c',sw:['#d2d2d2','#b9b9b9','#e3d6cf','#9aa3ad']},{k:'shadowOff',l:'Shadow distance',t:'r',min:0,max:3,st:.01},{k:'shadowAng',l:'Shadow direction',t:'r',min:-180,max:180,st:1},{k:'curls',l:'Curled ends',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ sdfBegin(ctx.S); c.d.o={mode:6,reach:Math.max(1.5,ctx.P.lineW+1)}; c.d.an=AB(ctx,c,3); },
+  seg(ctx,c,i){ ropeSeg(ctx,c,i,c.d.o,false,1); if(c.final&&i===c.pts.length-1&&ctx.P.curls>0) curledEnds(ctx,c,ctx.P.curls,1.15,0.35,0.3); },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, W=S.w, Hh=S.h, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, fillOn=P.style!=='line', merge=P.merge!==false;
+    if(!S.CM||S.CM.length!==S.H.length){ S.CM=new Int32Array(S.H.length); S.CL=new Int32Array(S.H.length); }
+    const CM=S.CM, me=cmId(ctx,c);
+    if(fillOn&&P.shadow>0&&S.GL.length){ const oS=mkInk(A), sc=hex2rgb(P.shadowColor), ga=P.shadowAng*Math.PI/180, gx=Math.round(Math.cos(ga)*P.shadowOff*R*1.1*q), gy=Math.round(Math.sin(ga)*P.shadowOff*R*1.1*q); let x0=1e9,y0=1e9,x1=-1,y1=-1;
+      for(const i of S.GL){ const a=clamp(0.5-S.G[i]*q,0,1); if(a<=0) continue; const x=i%W, y=(i-x)/W, tx=x+gx, ty=y+gy; if(tx<0||ty<0||tx>=W||ty>=Hh) continue; const ti=ty*W+tx;
+        if((merge&&CM[ti]&&CM[ti]!==me)||S.G[ti]<-0.6) continue; inkPx(S,ti,oS,sc,a*P.shadow,tx,ty,an&&bf?bf(S.GU[i])+0.05:0); if(tx<x0)x0=tx; if(tx>x1)x1=tx; if(ty<y0)y0=ty; if(ty>y1)y1=ty; }
+      if(x1>=0) S.mark(x0,y0,x1,y1); }
+    const oF=mkInk(A), col=[0,0,0];
+    mergeFlush(ctx,c,{line:hex2rgb(P.line),lw:P.style==='cutout'?0:P.lineW,pos:'out',merge,fill:fillOn?((i,x,y,sp,fa,bt)=>inkPx(S,i,oF,cutCol(P,(x+.5)/q,(y+.5)/q,col),fa,x,y,bt)):null}); }});
+
+// 29 Glitch Calligraphy — broad-nib strokes snapped to straight and 45° runs, sliced into displaced bands, echoes, hatching, hooked serifs, pin lines and hairline swashes
+function glBands(S,P,seed,R){ const Hh=S.h, q=S.q, Bh=Math.max(1,R*2.2*P.band), sd=(seed%9973)|0, dx=new Float32Array(Hh), ek=new Float32Array(Hh), kind=new Uint8Array(Hh), col=new Uint8Array(S.w);
+  for(let x=0;x<S.w;x++){ const xd=(x+.5)/q, cb=Math.floor(xd/(R*1.7)), f=xd/(R*1.7)-cb; if(hash2(cb+301,sd)<P.gaps*0.18&&f<0.06) col[x]=1; }
+  for(let y=0;y<Hh;y++){ const yd=(y+.5)/q, b=Math.floor(yd/Bh), sb=Bh*0.31, b2=Math.floor(yd/sb), f2=yd/sb-b2;
+    let d=0; if(hash2(b,sd)<P.glitch*0.55) d+=(hash2(b+17,sd)-0.5)*2*P.shift*R*2.2; if(hash2(b2+5,sd+1)<P.glitch*0.12) d+=(hash2(b2+9,sd)-0.5)*P.shift*R*0.9; dx[y]=d*q;
+    if(hash2(b2+77,sd)<P.gaps*0.22&&f2<0.18) kind[y]=1; else if(hash2(b+91,sd)<P.stripes*0.35) kind[y]=2;
+    if(hash2(b+123,sd)<P.echo*0.5) ek[y]=(hash2(b+131,sd)<0.5?-1:1)*(1.1+0.9*hash2(b+137,sd))*R*2*q; }
+  return {dx,ek,kind,col}; }
+// convex hull (monotone chain), CCW
+function hull2(P){ P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]); if(P.length<3) return P; const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]), lo=[], up=[];
+  for(const p of P){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+  for(let i=P.length-1;i>=0;i--){ const p=P[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up); }
+// fill a convex polygon (pixel coords) plus an optional hairline capsule a-b; each pixel row is displaced by its glitch slice offset
+function glPoly(S,V,cap,o,G,bt,P,R,echo){ const q=S.q, W=S.w, Hh=S.h, n=V.length, E=[]; let xmin=1e9,xmax=-1e9,ymin=1e9,ymax=-1e9;
+  for(const v of V){ xmin=Math.min(xmin,v[0]); xmax=Math.max(xmax,v[0]); ymin=Math.min(ymin,v[1]); ymax=Math.max(ymax,v[1]); }
+  if(cap){ xmin=Math.min(xmin,cap[0]-cap[4],cap[2]-cap[4]); xmax=Math.max(xmax,cap[0]+cap[4],cap[2]+cap[4]); ymin=Math.min(ymin,cap[1]-cap[4],cap[3]-cap[4]); ymax=Math.max(ymax,cap[1]+cap[4],cap[3]+cap[4]); }
+  if(n>=3) for(let k=0;k<n;k++){ const A=V[k], B=V[(k+1)%n], ex=B[0]-A[0], ey=B[1]-A[1], L=Math.hypot(ex,ey); if(L<1e-6) continue; E.push([A[0],A[1],ey/L,-ex/L]); } // outward normal for CCW
+  const poly=E.length>=3, y0=Math.max(0,Math.floor(ymin-2)), y1=Math.min(Hh-1,Math.ceil(ymax+2)), sw=Math.max(2,R*1.3*q), fm=P.fill==='hatch'?2:P.fill==='lines'?3:0, lp=Math.max(2,R*0.5*q);
+  let cx2=0,cy2=0,cdx=0,cdy=0,cL2=1,ch=0; if(cap){ cx2=cap[0]; cy2=cap[1]; cdx=cap[2]-cap[0]; cdy=cap[3]-cap[1]; cL2=Math.max(1e-6,cdx*cdx+cdy*cdy); ch=cap[4]; }
+  let mx0=1e9, mx1=-1;
+  for(let y=y0;y<=y1;y++){ let kd=G.kind[y]; if(kd===1) continue; if(fm&&!kd) kd=fm; if(kd===3){ const f=(y%lp)/lp; if(f>0.55) continue; } let sh=G.dx[y]; if(echo){ if(!G.ek[y]) continue; sh+=G.ek[y]; }
+    const x0=Math.max(0,Math.floor(xmin+sh-2)), x1=Math.min(W-1,Math.ceil(xmax+sh+2)), py=y+.5;
+    for(let x=x0;x<=x1;x++){ if(G.col[x]) continue; const px=x+.5-sh; let d=-1e9;
+      if(poly){ d=1e9; for(const e of E){ const s=-((px-e[0])*e[2]+(py-e[1])*e[3]); if(s<d) d=s; } }
+      if(cap){ let t=((px-cx2)*cdx+(py-cy2)*cdy)/cL2; t=t<0?0:t>1?1:t; const dh=ch-Math.hypot(px-cx2-t*cdx,py-cy2-t*cdy); if(dh>d) d=dh; }
+      let cov=clamp(0.5+d,0,1); if(cov<=0) continue;
+      if(kd===2){ const f=(((x-sh+y)%sw)+sw)%sw/sw, e=f<0.5?Math.min(f,0.5-f)*sw:-Math.min(f-0.5,1-f)*sw; cov*=clamp(0.5+e,0,1); if(cov<=0) continue; }
+      if(P.speckle>0){ const xd=(x+.5)/q, yd=(y+.5)/q; if(hash2(Math.floor(xd*1.6)+3,Math.floor(yd*1.6)+9)<P.speckle*0.06) cov*=0.15; }
+      o.cov=cov; put(S,y*W+x,0,o,0,(x+.5)/q,(y+.5)/q,bt); if(x<mx0) mx0=x; if(x>mx1) mx1=x; } }
+  if(mx1>=0) S.mark(mx0,y0,mx1,y1); }
+// parallelogram swept by a flat nib n from a to b, plus a hairline of half-width hr along a-b
+function glQuad(S,a,b,n,hr,o,G,bt,P,R,echo){ const q=S.q, V=[];
+  for(const p of [a,b]) for(const s of [-1,1]) V.push([(p.x+s*n.x)*q,(p.y+s*n.y)*q]);
+  const H=hull2(V), cap=hr>0?[a.x*q,a.y*q,b.x*q,b.y*q,hr*q]:null; if(H.length<3&&!cap){ glPoly(S,[],[a.x*q,a.y*q,b.x*q,b.y*q,0.5],o,G,bt,P,R,echo); return; }
+  glPoly(S,H,cap,o,G,bt,P,R,echo); }
+// the full nib (a rectangle: length along the nib angle, thickness across it) swept from a to b — the exact union, so curves stay clean
+function glNib(S,a,b,n,mv,hr,o,G,bt,P,R,echo){ const q=S.q, V=[];
+  for(const p of [a,b]) for(const s of [-1,1]) for(const t of [-1,1]) V.push([(p.x+s*n.x+t*mv.x)*q,(p.y+s*n.y+t*mv.y)*q]);
+  glPoly(S,hull2(V),hr>0?[a.x*q,a.y*q,b.x*q,b.y*q,hr*q]:null,o,G,bt,P,R,echo); }
+function glStroke(ctx,c,pts,nibScale,u0,du){ const P=ctx.P, S=ctx.S, R=P.size*0.5, th=P.nib*Math.PI/180, cs=Math.cos(th), sn=Math.sin(th), nr=Math.round(P.repeat||0), nt=P.nibT||0;
+  for(let k=1;k<pts.length;k++){ const a0=pts[k-1], b0=pts[k], w=R*nibScale*(a0.r+b0.r)*0.5, bt=bOf(ctx,c,u0+du*(a0.t||0)), n={x:cs*w,y:sn*w}, mv={x:-sn*w*nt,y:cs*w*nt};
+    for(let m=0;m<=nr;m++){ const ox=m*P.repX*R*2, oy=m*P.repY*R*2, a={x:a0.x+ox,y:a0.y+oy}, b={x:b0.x+ox,y:b0.y+oy};
+      glNib(S,a,b,n,mv,P.hair*R,c.d.o,c.d.G,bt+m*0.04,P,R,false);
+      if(P.echo>0) glNib(S,a,b,n,mv,P.hair*R,c.d.o,c.d.G,bt+0.03,P,R,true); } } }
+// simplify a stroke into a few straight runs (Douglas–Peucker), then snap each run to the allowed angles
+function glSimplify(pts,tol,stp,str){ const n=pts.length, keep=new Uint8Array(n); keep[0]=keep[n-1]=1; const st=[[0,n-1]];
+  while(st.length){ const [a,b]=st.pop(), A=pts[a], B=pts[b], dx=B.x-A.x, dy=B.y-A.y, L=Math.hypot(dx,dy)||1e-6; let md=0, mi=-1;
+    for(let k=a+1;k<b;k++){ const d=L>1e-3?Math.abs((pts[k].x-A.x)*dy-(pts[k].y-A.y)*dx)/L:Math.hypot(pts[k].x-A.x,pts[k].y-A.y); if(d>md){ md=d; mi=k; } }
+    if(md>tol&&mi>0){ keep[mi]=1; st.push([a,mi],[mi,b]); } }
+  let V=[]; for(let k=0;k<n;k++) if(keep[k]) V.push({x:pts[k].x,y:pts[k].y,r:pts[k].r,u:pts[k].u,a:0});
+  if(str<=0||V.length<2) return V;
+  const out=[V[0]]; let cur=V[0];
+  for(let k=1;k<V.length;k++){ const v=V[k], dx=v.x-cur.x, dy=v.y-cur.y, L=Math.hypot(dx,dy); if(L<0.5) continue;
+    const a=Math.atan2(dy,dx), qa=Math.round(a/stp)*stp, aa=Math.abs(qa-a)<str*0.26?qa:a, nv={x:cur.x+Math.cos(aa)*L,y:cur.y+Math.sin(aa)*L,r:v.r,u:v.u,a:aa};
+    if(out.length>1&&Math.abs(Math.atan2(Math.sin(out[out.length-1].a-aa),Math.cos(out[out.length-1].a-aa)))<0.02) out[out.length-1]=nv; else out.push(nv); cur=nv; }
+  return out; }
+const glHair=(ctx,c,a,b,w,bt)=>glQuad(ctx.S,a,b,{x:0,y:0},w,c.d.o,c.d.G,bt,ctx.P,ctx.P.size*0.5,false);
+function glDecor(ctx,c,V){ const P=ctx.P, R=P.size*0.5, rng=c.rng, S=ctx.S, hw=Math.max(0.6,P.hair*R*1.2), n=V.length; if(n<2) return;
+  const bt=u=>bOf(ctx,c,u)+0.05;
+  if(P.extrude>0){ const ea=P.extAng*Math.PI/180, E={x:Math.cos(ea)*P.extrude*R*1.6,y:Math.sin(ea)*P.extrude*R*1.6}, sh=v=>({x:v.x+E.x,y:v.y+E.y});
+    for(let k=1;k<n;k++) glHair(ctx,c,sh(V[k-1]),sh(V[k]),hw,bt(V[k-1].u));
+    for(let k=0;k<n;k++) if(k===0||k===n-1||rng()<0.3) glHair(ctx,c,V[k],sh(V[k]),hw,bt(V[k].u)); }
+  if(P.hatch>0&&rng()<P.hatch){ let best=-1, bl=0; for(let k=1;k<n;k++){ const L=Math.hypot(V[k].x-V[k-1].x,V[k].y-V[k-1].y); if(L>bl){ bl=L; best=k; } }
+    if(best>0&&bl>R*3){ const a=V[best-1], b=V[best], L=bl, ux=(b.x-a.x)/L, uy=(b.y-a.y)/L, m=3+Math.floor(rng()*3), sp=R*0.95, H=R*1.5, wb=R*0.36, side=rng()<0.5?1:-1, t0=rng()*Math.max(0,L-m*sp);
+      for(let k=0;k<m;k++){ const cx=a.x+ux*(t0+k*sp)-uy*side*R*1.5, cy=a.y+uy*(t0+k*sp)+ux*side*R*1.5;
+        glQuad(S,{x:cx-H*0.35,y:cy-H*0.5},{x:cx+H*0.35,y:cy+H*0.5},{x:wb,y:0},0,c.d.o,c.d.G,bt(a.u),P,R,false); } } }
+  if(P.pins>0) for(let k=0;k<n;k++){ if(rng()>P.pins*0.35) continue; const v=V[k], s=V[Math.min(n-1,k+1)], w=V[Math.max(0,k-1)], horiz=Math.abs(s.x-w.x)>=Math.abs(s.y-w.y), sg=rng()<0.5?-1:1, Lp=R*(2.5+5*rng()), sq=R*0.2;
+    const Lr=rng()<0.6?R*(5+7*rng()):Lp, e=horiz&&rng()<0.4?{x:v.x,y:v.y+sg*(v.r+Lp)}:{x:v.x+sg*(v.r+Lr),y:v.y+(rng()-0.5)*R*0.8};
+    glHair(ctx,c,{x:v.x,y:e.y},e,hw,bt(v.u)); glQuad(S,{x:e.x-sq*1.3,y:e.y},{x:e.x+sq*1.3,y:e.y},{x:0,y:sq*0.9},0,c.d.o,c.d.G,bt(v.u)+0.02,P,R,false); }
+  const th=P.nib*Math.PI/180, hang=(x,y,u)=>{ const L1=R*(0.6+0.9*rng()), side=rng()<0.5?1:-1, L=R*(1.9+0.6*rng()); glHair(ctx,c,{x,y},{x,y:y+L1},hw,bt(u));
+      const cp=curlPath(x,y+L1,Math.PI/2,L,side,0.8,0.05,0.05,14); for(const q of cp) q.r=0.04+0.2*Math.pow(Math.sin(Math.PI*Math.min(1,q.t*1.1)),1.5); glStroke(ctx,c,cp,1,u,L*0.3); };
+  for(let k=1;k<n;k++){ const a=V[k-1], b=V[k], L=Math.hypot(b.x-a.x,b.y-a.y); if(Math.abs(b.x-a.x)>L*0.35||L<R*3) continue;
+    for(let t=0.2;t<0.9;t+=0.3) if(rng()<P.hooks*0.2){ const hw2=R*Math.abs(Math.cos(th))+hw; hang(a.x+(b.x-a.x)*t-hw2-R*0.15,a.y+(b.y-a.y)*t,a.u); } }
+  for(const [j,dir] of [[n-1,1],[0,-1]]){ const p=V[j], q=V[j-dir], ang=Math.atan2(p.y-q.y,p.x-q.x);
+    if(rng()<P.hooks*(dir>0?0.75:0.5)){ const horiz=Math.abs(Math.cos(ang))>0.6;
+      if(!horiz){ const lx=p.x+(rng()<0.5?-1:1)*R*0.4; hang(lx,p.y+R*Math.abs(Math.sin(th))*0.8,p.u); }
+      else { // short hairline lead, then a half-turn that curls down and back under the bar; thickest at the bottom of the turn
+        const sd=Math.cos(ang)>0?1:-1, lead=R*(0.3+0.5*rng()), rad=R*(0.45+0.25*rng()), N=16, cp=[]; let x=p.x+Math.cos(ang)*lead, y=p.y+Math.sin(ang)*lead;
+        glHair(ctx,c,p,{x,y},hw,bt(p.u)); const cx=x-Math.sin(ang)*sd*rad*-1, cy=y+Math.cos(ang)*sd*rad;
+        for(let k=0;k<=N;k++){ const t=k/N, a0=Math.atan2(y-cy,x-cx)+sd*Math.PI*1.05*t; cp.push({x:cx+Math.cos(a0)*rad,y:cy+Math.sin(a0)*rad,r:0.05+0.3*Math.pow(Math.sin(Math.PI*t),1.4),t}); }
+        glStroke(ctx,c,cp,1,p.u,rad*3); } }
+    else if(rng()<P.tails*0.8){ const L=R*(4+9*rng())*Math.max(0.4,P.tails), pts=curlPath(p.x,p.y,ang,L,rng()<0.5?1:-1,0.4,0.45,0.03,24); glStroke(ctx,c,pts,1,p.u,L*0.4); } } }
+defBrush({polish:0,id:'glitch',name:'Glitch Calligraphy',desc:'Your strokes become techy broad-nib slabs: straight runs with crisp slanted ends, a thin 3D extrusion line, hooked ends, pin lines, hatch ladders and sliced glitches.',
+  defaults:{size:44,color:'#2c2827',nib:-45,hair:0.05,straight:0.85,angles:'45',grid:0,nibT:0.3,snap:0.5,extrude:1,extAng:-125,hatch:0.08,hooks:0.6,pins:0.3,tails:0.08,fill:'solid',repeat:0,repX:0.7,repY:0,glitch:0.12,band:1.4,shift:0.6,echo:0.1,stripes:0.05,gaps:0.3,speckle:0,taperIn:0,taperOut:0,pressure:0.2,smooth:0.5,clean:0.6},
+  scene:{bg:'#ede7da',bgType:8,shadowStr:0,ao:0,micro:0,grain:0.06},
+  ui:[{k:'color',l:'Ink',t:'c',sw:['#2c2827','#111111','#3a3550','#5a2a22','#1f3a5a','#b0263a']},{k:'nib',l:'Nib angle',t:'r',min:-90,max:90,st:1},{k:'nibT',l:'Nib thickness',t:'r',min:0,max:1,st:.01},{k:'hair',l:'Hairline weight',t:'r',min:0.02,max:0.4,st:.01},
+    {k:'straight',l:'Straighten (0 keeps your curves)',t:'r',min:0,max:1,st:.01},{k:'snap',l:'Snap near-straight angles',t:'r',min:0,max:1,st:.01},{k:'angles',l:'Snap to',t:'s',o:[['45','Every 45°'],['90','Horizontal and vertical']]},{k:'grid',l:'Snap to grid',t:'r',min:0,max:2,st:.01},
+    {k:'extrude',l:'3D extrusion line',t:'r',min:0,max:2,st:.01},{k:'extAng',l:'Extrusion direction',t:'r',min:-180,max:180,st:1},{k:'hatch',l:'Hatch ladders',t:'r',min:0,max:1,st:.01},{k:'hooks',l:'Hooked ends',t:'r',min:0,max:1,st:.01},{k:'pins',l:'Pin lines',t:'r',min:0,max:1,st:.01},{k:'tails',l:'Hairline swashes',t:'r',min:0,max:1.5,st:.01},
+    {k:'fill',l:'Fill',t:'s',o:[['solid','Solid'],['hatch','Diagonal hatching'],['lines','Horizontal lines']]},{k:'repeat',l:'Repeat copies',t:'r',min:0,max:5,st:1},{k:'repX',l:'Repeat offset across',t:'r',min:-3,max:3,st:.01},{k:'repY',l:'Repeat offset down',t:'r',min:-3,max:3,st:.01},
+    {k:'glitch',l:'Slice displacement',t:'r',min:0,max:1,st:.01},{k:'shift',l:'Displacement distance',t:'r',min:0,max:3,st:.01},{k:'band',l:'Slice height',t:'r',min:0.3,max:3,st:.01},{k:'gaps',l:'Cut lines',t:'r',min:0,max:1,st:.01},{k:'echo',l:'Echo copies',t:'r',min:0,max:1,st:.01},{k:'stripes',l:'Hatched slices',t:'r',min:0,max:1,st:.01},{k:'speckle',l:'Photocopy speckle',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5, p0=c.pts[0]; c.d.an=AB(ctx,c,3); c.d.o=mkInk(c.d.an); c.d.o.c=cOf(P); c.d.G=glBands(ctx.S,P,ctx.st.seed*3+c.k,R);
+    c.d.cur=p0?{x:p0.x,y:p0.y,r:p0.r,u:p0.u}:null; c.d.ang=0; c.d.stp=P.angles==='90'?Math.PI/2:Math.PI/4;
+    if(c.final&&c.pts.length>1){ let pts=c.pts; const gs=P.grid>0?P.grid*R*2:0; if(gs) pts=pts.map(p=>({x:Math.round(p.x/gs)*gs,y:Math.round(p.y/gs)*gs,r:p.r,u:p.u}));
+      c.d.V=P.straight>0?glSimplify(pts,R*(0.3+1.1*P.straight),c.d.stp,P.snap):pts.map(p=>({x:p.x,y:p.y,r:p.r,u:p.u})); c.d.vi=1; } },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, b=c.pts[i], last=c.final&&i===c.pts.length-1;
+    if(c.d.V){ const V=c.d.V; while(c.d.vi<V.length&&(V[c.d.vi].u<=b.u||last)){ const a=V[c.d.vi-1], v=V[c.d.vi]; glStroke(ctx,c,[{x:a.x,y:a.y,r:a.r/R,t:0},{x:v.x,y:v.y,r:v.r/R,t:1}],1,a.u,v.u-a.u); c.d.vi++; }
+      if(last) glDecor(ctx,c,V); return; }
+    // live preview: a cursor that only moves along the allowed angles
+    let cur=c.d.cur||(c.d.cur={x:c.pts[0].x,y:c.pts[0].y,r:c.pts[0].r,u:c.pts[0].u}); const dx=b.x-cur.x, dy=b.y-cur.y, L=Math.hypot(dx,dy);
+    if(P.straight<=0){ glStroke(ctx,c,[{x:cur.x,y:cur.y,r:cur.r/R,t:0},{x:b.x,y:b.y,r:b.r/R,t:1}],1,cur.u,b.u-cur.u); c.d.cur={x:b.x,y:b.y,r:b.r,u:b.u}; return; }
+    if(L>=R*(0.3+1.1*P.straight)){ const a=Math.atan2(dy,dx), qa=Math.round(a/c.d.stp)*c.d.stp, aa=Math.abs(qa-a)<P.snap*0.26?qa:a, nb={x:cur.x+Math.cos(aa)*L,y:cur.y+Math.sin(aa)*L,r:b.r,u:b.u};
+      glStroke(ctx,c,[{x:cur.x,y:cur.y,r:cur.r/R,t:0},{x:nb.x,y:nb.y,r:b.r/R,t:1}],1,cur.u,b.u-cur.u); c.d.cur=nb; } }});
+
+// 30 Merged Outline — every stroke joins the others into one hand-drawn contour (single, double or with an inner echo line)
+defBrush({polish:0,id:'mline',name:'Merged Outline',desc:'Draw thick wobbly strokes and see only their outline: overlapping strokes combine into a single contour, with optional double line, inner echo and paper fill.',
+  defaults:{size:18,line:'#1f1f1f',lineW:1.2,pos:'center',dbl:0,inner:0,fill:'none',paper:'#ffffff',wobble:0.35,curls:0.5,merge:true,wvar:0.4,wfreq:0.6,pool:0.4,thin:0.25,taperIn:0.15,taperOut:0.25,pressure:0.5,smooth:0.5},
+  scene:{bg:'#ffffff',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.02},
+  ui:[{k:'line',l:'Line colour',t:'c',sw:['#1f1f1f','#ffffff','#ff45cf','#3a6fd0','#b0263a','#2fae96']},{k:'lineW',l:'Line width',t:'r',min:0.3,max:6,st:.05},{k:'pos',l:'Line sits',t:'s',o:[['out','Outside'],['center','On the edge'],['in','Inside']]},
+    {k:'dbl',l:'Double line spacing',t:'r',min:0,max:8,st:.05},{k:'inner',l:'Inner echo line',t:'r',min:0,max:1,st:.01},{k:'fill',l:'Inside',t:'s',o:[['none','Transparent'],['paper','Solid colour']]},{k:'paper',l:'Inside colour',t:'c',sw:['#ffffff','#f4efe4','#111111','#ffd6ea']},
+    {k:'wobble',l:'Hand wobble',t:'r',min:0,max:1.5,st:.01},{k:'curls',l:'Curled ends',t:'r',min:0,max:1,st:.01},{k:'merge',l:'Combine overlapping strokes',t:'b'}],
+  start(ctx,c){ const P=ctx.P; sdfBegin(ctx.S); c.d.o={mode:6,reach:Math.max(1.5,P.lineW+P.dbl+1.5)}; c.d.an=AB(ctx,c,3); },
+  seg(ctx,c,i){ ropeSeg(ctx,c,i,c.d.o,false,1); if(c.final&&i===c.pts.length-1&&ctx.P.curls>0) curledEnds(ctx,c,ctx.P.curls,1.2,0.3,0.22); },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, oK=mkInk(A), pc=hex2rgb(P.paper), sd0=(ctx.st.seed%97)*1.3;
+    mergeFlush(ctx,c,{line:hex2rgb(P.line),lw:P.lineW,pos:P.pos,dbl:P.dbl,inner:P.inner>0?R*(0.25+0.35*P.inner):0,innerA:Math.min(1,P.inner*2),merge:P.merge!==false,
+      wob:P.wobble>0?((x,y)=>P.wobble*q*Math.min(R*0.12,1.6)*nz((x+.5)/q*0.7+sd0,(y+.5)/q*0.7)):null,
+      fill:P.fill==='paper'?((i,x,y,sp,fa,bt)=>inkPx(S,i,oK,pc,fa,x,y,bt)):null}); }});
+
+// 31 Gothic Filigree — smooth broad-pen ivory ribbons mixed with bony liquid-chrome branches: long spines webbed into the branch, lens holes, one-sided metal shading
+function fgPoly(S,pts,u,du,sk,reach){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,mr=0; for(const q of pts){ x0=Math.min(x0,q.x); y0=Math.min(y0,q.y); x1=Math.max(x1,q.x); y1=Math.max(y1,q.y); mr=Math.max(mr,q.r); }
+  const cx=(x0+x1)/2, cy=(y0+y1)/2, ext=Math.hypot(x1-x0,y1-y0)/2+mr+sk, seg=[];
+  for(let k=1;k<pts.length;k++){ const A=pts[k-1], B=pts[k], dx=B.x-A.x, dy=B.y-A.y; seg.push([A.x-cx,A.y-cy,dx,dy,dx*dx+dy*dy||1e-6,A.r,B.r]); }
+  sdfStamp(S,cx,cy,ext,(px,py)=>{ let m=1e9; for(const g of seg){ let t=((px-g[0])*g[2]+(py-g[1])*g[3])/g[4]; t=t<0?0:t>1?1:t; const d=Math.hypot(px-g[0]-g[2]*t,py-g[1]-g[3]*t)-(g[5]+(g[6]-g[5])*t); if(d<m) m=d; } return m; },{reach:reach,u,sk}); }
+function fgThorn(ctx,c,p,ang,side,len,w,u,rb,tip){ const P=ctx.P, R=P.size*0.5, rng=c.rng, back=rng()<0.3, a=back?ang+Math.PI-side*(0.35+0.45*rng()):ang+side*(0.35+0.55*rng());
+  const pts=curlPath(p.x,p.y,a,len,back?side:-side,0.1+0.25*rng(),1,1,12);
+  for(const q of pts) q.r=Math.max(0.3,w*Math.pow(1-q.t,0.95));
+  // the whole spine is one shape (distance to its tapered polyline), smooth-blended into the branch so its base flares into a web
+  const sk=R*(0.5+1.0*P.web)*(tip?0.2:1), cx=p.x, cy=p.y, seg=[]; for(let k=1;k<pts.length;k++){ const A=pts[k-1], B=pts[k], dx=B.x-A.x, dy=B.y-A.y; seg.push([A.x-cx,A.y-cy,dx,dy,dx*dx+dy*dy||1e-6,A.r,B.r]); }
+  sdfStamp(ctx.S,cx,cy,len+w+sk,(px,py)=>{ let m=1e9; for(const g of seg){ let t=((px-g[0])*g[2]+(py-g[1])*g[3])/g[4]; t=t<0?0:t>1?1:t; const d=Math.hypot(px-g[0]-g[2]*t,py-g[1]-g[3]*t)-(g[5]+(g[6]-g[5])*t); if(d<m) m=d; } return m; },{reach:sk*0.6+1.5,u,sk});
+  // lens hole in the web, on the bisector between the spine and the branch
+  if(!tip&&rng()<P.holes){ const S=ctx.S, f=back?ang+Math.PI:ang, half=Math.abs(Math.atan2(Math.sin(a-f),Math.cos(a-f)))/2, bis=Math.atan2(Math.sin(a)+Math.sin(f),Math.cos(a)+Math.cos(f)), d=(rb*0.9+sk*0.35)/Math.max(0.35,Math.sin(half));
+    const hx=p.x+Math.cos(bis)*d, hy=p.y+Math.sin(bis)*d, gi=Math.floor(hy*S.q)*S.w+Math.floor(hx*S.q);
+    if(gi>=0&&gi<S.G.length&&S.G[gi]<-R*0.25) eyeCarve(S,hx,hy,bis,Math.min(sk*0.45,R*0.8)*P.holeSize,Math.min(sk*0.15,R*0.3)*P.holeSize); } }
+defBrush({polish:0,id:'filigree',name:'Gothic Filigree',desc:'Gothic chrome calligraphy: smooth broad-pen ivory ribbons and bony liquid-metal branches with long webbed spines, lens holes and one-sided chrome shading.',
+  defaults:{size:30,color:'#e7e9d3',vein:'#8f927a',nib:35,hair:0.6,lenses:0.8,lensW:1,thorny:0.45,chrome:0.85,thorns:0.9,thornLen:1,web:0.7,holes:0.75,holeSize:1,spines:0,rim:0.85,penShape:true,screen:0.4,pressure:0.45,taperIn:0.3,taperOut:0.45,wvar:0.06,wfreq:0.4,smooth:0.6},
+  scene:{bg:'#8e8a86',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.03},
+  ui:[{k:'color',l:'Ivory',t:'c',sw:['#e7e9d3','#ebe8d2','#f4f1e6','#d9d2bd','#c9ccd2','#1e1e1e']},{k:'vein',l:'Chrome shadow',t:'c',sw:['#a3a68f','#5e5b53','#3c3b38','#6d6a63']},
+    {k:'thorny',l:'Chrome branch strokes',t:'r',min:0,max:1,st:.01},{k:'chrome',l:'Chrome shading',t:'r',min:0,max:1,st:.01},{k:'thorns',l:'Spines',t:'r',min:0,max:1.5,st:.01},{k:'thornLen',l:'Spine length',t:'r',min:0.3,max:2.5,st:.01},
+    {k:'web',l:'Webbing at spine bases',t:'r',min:0,max:1.5,st:.01},{k:'lenses',l:'Split struts (big holes)',t:'r',min:0,max:1.5,st:.01},{k:'lensW',l:'Strut spread',t:'r',min:0.3,max:3,st:.01},{k:'holes',l:'Web holes',t:'r',min:0,max:1,st:.01},{k:'holeSize',l:'Hole size',t:'r',min:0.4,max:2.5,st:.01},{k:'spines',l:'Spines on smooth strokes',t:'r',min:0,max:1,st:.01},
+    {k:'penShape',l:'Pen shapes the width (off: pressure only)',t:'b'},{k:'nib',l:'Pen angle',t:'r',min:-90,max:90,st:1},{k:'hair',l:'Hairline weight',t:'r',min:0.04,max:0.6,st:.01},{k:'rim',l:'Edge shading',t:'r',min:0,max:1,st:.01},{k:'screen',l:'Screen lines',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.an=AB(ctx,c,3);
+    c.d.th=hash2((ctx.st.seed|0)*7+3,911)<P.thorny; c.d.o={mode:6,reach:c.d.th?R*(0.4+0.5*P.web)+1.5:1.5}; c.d.df=[]; c.d.nl=R*(3+4*c.rng()); c.d.nt=R*(1.5+2*c.rng()); c.d.sd=(ctx.st.seed%113)*1.7; c.d.side=1; },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng, a=c.pts[i-1], b=c.pts[i], th=c.d.th, ang=Math.atan2(b.y-a.y,b.x-a.x), nib=P.nib*Math.PI/180, w0=c.pts[Math.max(0,i-6)], wa=Math.atan2(b.y-w0.y,b.x-w0.x);
+    const f=P.penShape===false?1:P.hair+(1-P.hair)*Math.pow(Math.abs(Math.sin(wa-nib)),1.1), df=c.d.df; if(df[i-1]==null) df[i-1]=f; df[i]=df[i-1]+(f-df[i-1])*0.15;
+    const tot=c.final?c.total:1e9, bone=u=>th&&P.penShape!==false?(0.97+0.12*nz(u*0.08+c.d.sd,1.7))*Math.pow(clamp((tot-u)/(R*12),0.06,1),0.75)*Math.pow(clamp(u/(R*7),0.1,1),0.7):1, wf=k=>th&&P.penShape!==false?0.75+0.15*df[k]:df[k], ra=a.r*wf(i-1)*bone(a.u), rb=b.r*wf(i)*bone(b.u);
+    rope(ctx.S,{x:a.x,y:a.y,r:Math.max(0.35,ra),u:a.u,base:0},{x:b.x,y:b.y,r:Math.max(0.35,rb),u:b.u,base:0},c.d.o);
+    const tp=th?P.thorns:P.thorns*P.spines*0.4;
+    if(tp>0&&b.u>=c.d.nt&&c.pts.length>4&&b.u>R*(th?7:2)&&(!c.final||!th||b.u<c.total-R*5)){ c.d.nt=b.u+R*(th?5+7*rng():7+12*rng())/tp; if(rng()<0.7) c.d.side=-c.d.side;
+      const long=rng()<0.8, w=Math.max(rb*1.45,R*0.6);
+      fgThorn(ctx,c,{x:b.x,y:b.y},ang,c.d.side,R*(long?4.5+4*rng():2.2+1.5*rng())*P.thornLen,w,b.u,rb);
+      if(th&&rng()<0.15) fgThorn(ctx,c,{x:b.x,y:b.y},ang,-c.d.side,R*(2+2*rng())*P.thornLen,w*0.85,b.u,rb); }
+    if(th&&P.lenses>0&&b.u>=c.d.nl&&i>4&&(!c.final||b.u<c.total-R*6)){ const Ls=R*(6+6*rng()); c.d.nl=b.u+Ls*(1+1.6*rng())/P.lenses;
+      // a bony strut that leaves the branch and rejoins it Ls further on, leaving a lens-shaped hole
+      let j=i; while(j>0&&c.pts[j].u>b.u-Ls) j--; if(b.u-c.pts[j].u>Ls*0.6){ const sdn=rng()<0.5?1:-1, W=R*(2.6+1.8*rng())*P.lensW, sp=[];
+        for(let k=j;k<=i;k++){ const q=c.pts[k], t=(q.u-c.pts[j].u)/(b.u-c.pts[j].u), ta=tanAt(c,k), off=W*Math.pow(Math.sin(Math.PI*t),0.85); sp.push({x:q.x-Math.sin(ta)*sdn*off,y:q.y+Math.cos(ta)*sdn*off,r:Math.max(0.5,R*(0.3+0.12*Math.sin(Math.PI*t))),t}); }
+        const thin=sp.filter((q,k)=>k%2===0||k===sp.length-1); fgPoly(ctx.S,thin,c.pts[j].u,Ls*0.3,R*0.45,R*0.4+1.5);
+        if(P.thorns>0&&rng()<0.7){ const m=thin[Math.floor(thin.length*0.5)], ta=tanAt(c,Math.floor((i+j)/2)); fgThorn(ctx,c,{x:m.x,y:m.y},ta,sdn,R*(2.5+4*rng())*P.thornLen,R*0.4,b.u,R*0.3); } } }
+    if(th&&c.final&&i===c.pts.length-1&&P.thorns>0){ // forked tip: a second prong splits off just before the point
+      let j=i; while(j>1&&c.pts[j].u>b.u-R*4) j--; const q=c.pts[j], qa=tanAt(c,j); fgThorn(ctx,c,q,qa,rng()<0.5?1:-1,R*(3+2*rng())*P.thornLen,Math.max(q.r*0.4,R*0.2),q.u,q.r*0.5,true); } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, oF=mkInk(A), iv=cOf(P), dk=hex2rgb(P.vein), sd0=c.d.sd, col=[0,0,0], th=c.d.th, ch=th?P.chrome:0;
+    // chrome branches fuse with earlier chrome branches: a smooth web fills the crotch wherever they meet
+    const n=S.H.length; if(th&&(!S.FG||S.FG.length!==n)) S.FG=new Float32Array(n).fill(1e9); const FG=th?S.FG:null, kf=R*(0.5+0.9*P.web), fin=c.final, upd=[];
+    sdfEach(S,(i,x,y)=>{ let g=S.G[i]; if(FG){ const f=FG[i]; if(fin&&g<FG[i]) upd.push(i,g); if(f<1e8){ if(f<-0.8&&g>0) return; const h=Math.max(kf-Math.abs(f-g),0)/kf; g=Math.min(g,f)-h*h*kf*0.25; } }
+      const sp=g*q, a=clamp(0.5-sp,0,1); if(a<=0) return; const xd=(x+.5)/q, yd=(y+.5)/q, depth=-g, v=S.GS[i], u=S.GU[i];
+      // thin darker contour just inside every edge (reads where strokes cross), stronger inner shadow on one side of chrome branches
+      const edge=P.rim*(0.62*(1-sstep(0.9*q,1.9*q,-sp))*sstep(-0.2,0.6,-sp)+0.18*(1-sstep(0.35,1.1,depth)));
+      let shade=edge;
+      if(ch>0){ const n1=nz(xd*1.2+sd0,yd*1.2), pit=sstep(0.44,0.52,nz(xd*2.4+sd0,yd*2.4)+0.25*nz(xd*7,yd*7))*(1-0.6*sstep(1,3.5,depth)), side=sstep(0.2,0.95,v), inner=(1-sstep(0.8,3.2,depth))*(0.3+0.7*side)*sstep(-0.5,0.0,n1);
+        const ridge=v!==0?(1-sstep(0.03,0.09,Math.abs(v-0.28-0.1*n1)))*sstep(-0.2,0.25,nz(u*0.4+sd0,1.3)):0, freck=sstep(0.56,0.6,nz(xd*8,yd*8+sd0))*0.4, slit=v!==0?sstep(0.42,0.5,nz(u*0.3+sd0,v*9+3)+0.2*nz(xd*3,yd*3))*(1-sstep(0.5,0.8,Math.abs(v)))*sstep(0.0,0.4,nz(u*0.1,sd0)):0;
+        shade=clamp(shade+ch*(0.9*inner+0.9*pit+0.7*ridge+0.7*slit+freck),0,0.92); }
+      if(P.screen>0){ const f=((xd+yd)*1.1)%1; shade+=P.screen*0.08*(f<0.5?1:0); }
+      for(let k=0;k<3;k++) col[k]=iv[k]+(dk[k]-iv[k])*shade;
+      inkPx(S,i,oF,col,a,x,y,an&&bf?bf(u):0); });
+    for(let k=0;k<upd.length;k+=2) FG[upd[k]]=upd[k+1]; }});
+
 // Eraser (hidden)
 defBrush({id:'eraser',name:'Eraser',hidden:true,desc:'Removes relief and material.',defaults:{size:30,hard:0.6,pressure:0.4,taperIn:0,taperOut:0,clean:0.3},
   ui:[{k:'hard',l:'Hardness',t:'r',min:0,max:0.95,st:.01}],
@@ -1224,6 +1605,17 @@ vec3 bgBase(ivec2 p){
   if(uBgType==1){ b*=0.97+0.05*vnoise(fp*0.9)+0.03*(hash(fp)-0.5); }
   else if(uBgType==3){ b*=0.9+0.12*vnoise(vec2(fp.x*0.02,fp.y*1.4))+0.04*hash(fp); }
   else if(uBgType==4){ b*=0.85+0.3*hash(floor(fp*1.3)); }
+  else if(uBgType==7){ // aged plaster wall: warm ochre top, cool grey below, vertical run streaks and trowel mottling
+    float yn=float(p.y)/float(uSize.y); vec3 warm=vec3(1.04,1.0,0.88), cool=vec3(0.96,0.965,0.975);
+    b*=mix(warm,cool,smoothstep(0.0,0.55,yn+0.35*(vnoise(fp*0.003)-0.5)+0.25*float(p.x)/float(uSize.x)));
+    float run=smoothstep(0.7,0.92,vnoise(vec2(fp.x*0.06,fp.y*0.0016)))*(0.3+0.7*vnoise(vec2(fp.x*0.4,fp.y*0.01))); b*=1.-0.045*run;
+    b*=0.96+0.06*vnoise(fp*0.01)+0.035*vnoise(fp*0.06)-0.03*smoothstep(0.55,0.9,vnoise(fp*0.025+3.7))+0.02*vnoise(fp*0.4);
+    b*=0.985+0.03*(hash(floor(fp*1.2))-0.5); }
+  else if(uBgType==8){ // lined notebook paper: faint blue rules, fibres and specks
+    b*=0.97+0.04*vnoise(fp*0.02)+0.03*(hash(floor(fp*1.4))-0.5);
+    float fib=vnoise(vec2(fp.x*0.9+fp.y*0.4,fp.y*0.12-fp.x*0.3)); b*=1.-0.05*smoothstep(0.78,0.95,fib);
+    b*=1.-0.35*step(0.9993,hash(floor(fp*0.9)+11.));
+    float ly=abs(fract(fp.y/84.)-0.5)*84.; b=mix(b,b*vec3(0.74,0.85,0.9),(1.-smoothstep(0.4,1.2,42.-ly))*0.75); }
   else if(uBgType==6){ // cyanotype: mottled Prussian blue wash, salt bubbles, specks, hand-brushed border on cream paper
     vec2 ds=vec2(uSize)/uQ; float w1=fbm(fp*0.006), w2=fbm(fp*0.02+5.), w3=vnoise(fp*0.09);
     vec3 deep=b*0.55, light=mix(b,vec3(0.62,0.72,0.84),0.45);
@@ -1862,8 +2254,8 @@ const SCENE0={az:135,el:38,intensity:1,ambient:0.42,shine:0.6,refl:0.5,lightCol:
 const SCENE_RESET=['bg','bgType','shadowStr','shadowLen','shadowSoft','refl','shine','el','az','ao','ambient','micro','grain','imgRefl','kShadow','kMid','kHigh'];
 const GLOBAL0={size:1,pool:0,thin:0,wvar:0,taper:0,pressure:1,wobble:0,bubbles:0,sink:0};
 let doc={global:Object.assign({},GLOBAL0),aspect:'4:3',strokes:[],scene:Object.assign({},SCENE0),nextId:1,anim:Object.assign({},ANIM0)};
-let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true};
-const BRUSH_VER=10; // bump when brush defaults change so saved brush settings don't hide the new look
+let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true,refOn:true,refOp:0.35};
+const BRUSH_VER=16; // bump when brush defaults change so saved brush settings don't hide the new look
 let S, R, bgImg=null, undoS=[], redoS=[];
 const sc=()=>doc.scene;
 function Lvec(s){ const a=s.az*Math.PI/180, e=s.el*Math.PI/180; return [Math.cos(a)*Math.cos(e),-Math.sin(a)*Math.cos(e),Math.sin(e)]; }
@@ -1931,9 +2323,13 @@ function afterEdit(){ if(ui.sel&&!selStroke()) ui.sel=null; stopAnimView(); rebu
 function replaceStroke(id,fn){ const i=doc.strokes.findIndex(s=>s.id===id); if(i<0) return; const ns=Object.assign({},doc.strokes[i]); fn(ns); doc.strokes=doc.strokes.slice(); doc.strokes[i]=ns; }
 
 // ---------- persistence ----------
-let saveT; function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem('texlab.doc',JSON.stringify(doc)); localStorage.setItem('texlab.ui',JSON.stringify({pv:BRUSH_VER,applyAll:ui.applyAll,brush:ui.brush,params:ui.params,sym:ui.sym,quality:ui.quality,penOnly:ui.penOnly})); }catch(e){} },400); }
+// tracing reference: an image shown over the canvas (never exported)
+let refURL=null; try{ refURL=localStorage.getItem('texlab.ref'); }catch(e){}
+function setRef(){ let im=document.getElementById('refimg'); if(!im){ im=el('img'); im.id='refimg'; $('#view').insertBefore(im,$('#ov')); }
+  if(refURL&&ui.refOn){ if(im.getAttribute('src')!==refURL) im.src=refURL; im.style.display='block'; im.style.opacity=ui.refOp; } else im.style.display='none'; }
+let saveT; function save(){ clearTimeout(saveT); saveT=setTimeout(()=>{ try{ localStorage.setItem('texlab.doc',JSON.stringify(doc)); localStorage.setItem('texlab.ui',JSON.stringify({pv:BRUSH_VER,applyAll:ui.applyAll,brush:ui.brush,params:ui.params,sym:ui.sym,quality:ui.quality,penOnly:ui.penOnly,refOn:ui.refOn,refOp:ui.refOp})); }catch(e){} },400); }
 function load(){ try{ const d=JSON.parse(localStorage.getItem('texlab.doc')||'null'); if(d&&d.strokes){ doc=d; doc.global=Object.assign({},GLOBAL0,d.global); GADJ=doc.global; doc.scene=Object.assign({},SCENE0,d.scene); doc.anim=Object.assign({},ANIM0,d.anim); doc.strokes=d.strokes.filter(s=>BRUSH[s.brush]); }
-  const u=JSON.parse(localStorage.getItem('texlab.ui')||'null'); if(u){ if(BRUSH[u.brush]) ui.brush=u.brush; ui.params=u.pv===BRUSH_VER?(u.params||{}):{}; if(u.applyAll!=null) ui.applyAll=u.applyAll; for(const k in ui.params){ if(BRUSH[k]) ui.params[k]=Object.assign({},BRUSH[k].defaults,ui.params[k]); else delete ui.params[k]; } ui.sym=Object.assign(ui.sym,u.sym||{}); ui.quality=u.quality||ui.quality; ui.penOnly=!!u.penOnly; } }catch(e){} }
+  const u=JSON.parse(localStorage.getItem('texlab.ui')||'null'); if(u){ if(BRUSH[u.brush]) ui.brush=u.brush; ui.params=u.pv===BRUSH_VER?(u.params||{}):{}; if(u.applyAll!=null) ui.applyAll=u.applyAll; if(u.refOn!=null) ui.refOn=u.refOn; if(u.refOp!=null) ui.refOp=u.refOp; for(const k in ui.params){ if(BRUSH[k]) ui.params[k]=Object.assign({},BRUSH[k].defaults,ui.params[k]); else delete ui.params[k]; } ui.sym=Object.assign(ui.sym,u.sym||{}); ui.quality=u.quality||ui.quality; ui.penOnly=!!u.penOnly; } }catch(e){} }
 
 // ---------- controls ----------
 function el(tag,cls,html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
@@ -2044,11 +2440,17 @@ function renderScene(){
   ctlSlider(b,'Shadow softness',()=>s.shadowSoft,v=>{s.shadowSoft=v;needDraw=true;save();},0,1.5,0.01);
   ctlSlider(b,'Ambient occlusion',()=>s.ao,v=>{s.ao=v;needDraw=true;save();},0,1.5,0.01);
   const c=section(p,'Background');
-  ctlSeg(c,'Surface',[[0,'Flat'],[1,'Paper'],[2,'Sheet'],[3,'Brushed'],[4,'Sand'],[5,'Grid'],[6,'Cyanotype']],()=>s.bgType,v=>{s.bgType=v;needDraw=true;save();},true);
+  ctlSeg(c,'Surface',[[0,'Flat'],[1,'Paper'],[2,'Sheet'],[3,'Brushed'],[4,'Sand'],[5,'Grid'],[6,'Cyanotype'],[7,'Plaster'],[8,'Lined']],()=>s.bgType,v=>{s.bgType=v;needDraw=true;save();},true);
   ctlColor(c,'Colour',['#e9e6df','#f7f5f0','#ddd9d0','#2b2b2c','#19191b','#1d3b78','#c9c3b5','#e7d7c9','#5a6650'],()=>s.bg,v=>{s.bg=v;needDraw=true;save();});
   const bi=el('div','btn2 mono row'); const up=el('button','btn'); up.textContent=bgImg?'Replace image':'Upload image'; up.onclick=()=>$('#fileImg').click(); const cl=el('button','btn'); cl.textContent='Remove image'; cl.onclick=()=>{ bgImg=null; needDraw=true; renderScene(); }; bi.append(up,cl); c.append(bi);
   const hi=el('p','hint'); hi.textContent='An uploaded image becomes the sheet the relief is lit on; glass bends it.'; c.append(hi);
   ctlTog(c,'Transparent background',()=>s.transparent,v=>{s.transparent=v;trUI();needDraw=true;save();});
+  const rs=section(p,'Tracing reference');
+  const rbr=el('div','btn2 mono row'); const rl=el('button','btn'); rl.textContent=refURL?'Replace reference':'Load image to trace'; rl.onclick=()=>{ const f=el('input'); f.type='file'; f.accept='image/*';
+    f.onchange=()=>{ const fr=new FileReader(); fr.onload=()=>{ refURL=fr.result; try{ localStorage.setItem('texlab.ref',refURL); }catch(e){} ui.refOn=true; setRef(); renderSceneValues(); }; if(f.files[0]) fr.readAsDataURL(f.files[0]); }; f.click(); };
+  rbr.append(rl); if(refURL){ const rc=el('button','btn'); rc.textContent='Remove'; rc.onclick=()=>{ refURL=null; try{ localStorage.removeItem('texlab.ref'); }catch(e){} setRef(); renderSceneValues(); }; rbr.append(rc); } rs.append(rbr);
+  if(refURL){ ctlTog(rs,'Show reference',()=>ui.refOn,v=>{ ui.refOn=v; setRef(); }); ctlSlider(rs,'Reference opacity',()=>ui.refOp,v=>{ ui.refOp=v; setRef(); },0.05,1,0.01); }
+  const rh=el('p','hint'); rh.textContent='Laid over the canvas while you draw so you can trace it with any brush. It is never drawn into exports or videos. Pick a canvas shape that matches the image.'; rs.append(rh);
   const d=section(p,'Effects');
   ctlSlider(d,'Film grain',()=>s.grain,v=>{s.grain=v;needDraw=true;save();},0,0.6,0.01);
   ctlTog(d,'Animate grain',()=>s.grainAnim,v=>{s.grainAnim=v;save();});
@@ -2248,7 +2650,7 @@ function loop(now){
 // ---------- boot ----------
 function boot(){
   load(); if(!doc.global) doc.global=Object.assign({},GLOBAL0); GADJ=doc.global;
-  makeSurface();
+  makeSurface(); setRef();
   try{ R=new Renderer($('#gl')); }catch(e){ document.body.innerHTML='<p style="padding:30px;font:16px Helvetica">This app needs WebGL2 (Safari on iPadOS 15 or later).<br><br>'+String(e.message).replace(/</g,'&lt;')+'</p>'; return; }
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
   $('#gClose').onclick=()=>$('#grid').classList.remove('on');
@@ -2261,6 +2663,7 @@ function boot(){
   $('#bFit').onclick=()=>{ vw.z=1; vw.x=0; vw.y=0; layout(); };
   $('#fEnh').onclick=()=>setQuality(ui.quality>=2?1.25:2);
   $('#fPng').onclick=exportPNG;
+  $('#fSave').onclick=()=>saveFile('texture-lab-'+stamp()+'.json',new Blob([JSON.stringify(doc)],{type:'application/json'})); $('#fOpen').onclick=()=>$('#fileProj').click();
   let clr=0; $('#fClear').onclick=()=>{ const now=performance.now(); if(now-clr>2500){ clr=now; toast('Tap Clear again to erase everything'); return; } clr=0; pushUndo(); doc.strokes=[]; ui.sel=null; afterEdit(); toast('Cleared — undo brings it back'); };
   $('#fTr').onclick=()=>{ sc().transparent=!sc().transparent; trUI(); needDraw=true; save(); if(ui.tab==='scene') renderSceneValues(); };
   $('#fileImg').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ const [w,h]=docWH(); const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const k=Math.max(w/img.width,h/img.height); x.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k); R.setImage(c); bgImg=c; needDraw=true; renderScene(); }; img.src=URL.createObjectURL(f); e.target.value=''; };
@@ -2277,11 +2680,6 @@ function boot(){
 boot();
 window.StrokeRun=StrokeRun; window.__lab={get doc(){return doc;},set doc(d){doc=d;},ui,rebuild,draw,selectBrush,applyScene,get S(){return S;},BRUSH,BLIST,SCENE0,ANIM0,setQuality,rebuildAnim,animAt,drawAnimFrame,av,exportMP4,exportAlpha,makeZip,muxMP4,scrubTo,showTab,renderAnim};
 
-}
-</script>
-<script>
-if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-  window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
 </script>
 </body>
