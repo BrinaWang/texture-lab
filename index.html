@@ -216,7 +216,7 @@ class Surface{
   }
   clear(){ this.H.fill(0); this.T.fill(0); this.X.fill(0); if(this.CM){ this.CM.fill(0); this.CL.fill(0); } if(this.FG) this.FG.fill(1e9); for(const k of ['WM','WB','WS','WF']) if(this[k]) this[k].fill(0); this.full=true; this.d=null; if(this.E) this.clearAnim(); }
   ensureAnim(){ if(this.E) return; const n=this.w*this.h; this.E=new Int32Array(n); this.B=new Float32Array(n*2); this.Hu=new Float32Array(n); this.Tu=new Uint8Array(n*4); this.Xu=new Uint8Array(n*4); this.clearAnim(); }
-  clearAnim(){ this.E.fill(0); const B=this.B; for(let i=0;i<B.length;i+=2){ B[i]=0; B[i+1]=-1; } this.Hu.fill(0); this.Tu.fill(0); this.Xu.fill(0); this.eidN=0; this.animFull=true; }
+  clearAnim(){ this.E.fill(0); const B=this.B; for(let i=0;i<B.length;i+=2){ B[i]=0; B[i+1]=-1; } this.Hu.fill(0); this.Tu.fill(0); this.Xu.fill(0); this.eidN=0; this.bnc=null; this.animFull=true; }
   mark(x0,y0,x1,y1){
     const d=this.d; if(!d) this.d=[x0,y0,x1,y1]; else { if(x0<d[0])d[0]=x0; if(y0<d[1])d[1]=y0; if(x1>d[2])d[2]=x1; if(y1>d[3])d[3]=y1; }
     const s=this.sb; if(s){ if(x0<s[0])s[0]=x0; if(y0<s[1])s[1]=y0; if(x1>s[2])s[2]=x1; if(y1>s[3])s[3]=y1; }
@@ -1758,6 +1758,194 @@ defBrush({polish:0,id:'spray',name:'Spray Fade',desc:'Spray-paint, smoke and dry
       const dd=Math.max(d,os), grainy=h<dd?1:0, a=(dd*(1-P.grain)+grainy*P.grain)*P.opacity;
       if(a>0.004) inkPx(S,i,o,col,a,x,y,an&&bf?bf(u):0); }); }});
 
+
+// shared ink primitives for the generated brushes below (doc units; anti-aliased; each call site passes its own ink so overlaps layer)
+function inkCap(S,ax,ay,bx,by,w,o,col,bt){ const q=S.q,W=S.w,Hh=S.h, hw=Math.max(0.25,w*0.5*q), AX=ax*q,AY=ay*q,BX=bx*q,BY=by*q, dx=BX-AX, dy=BY-AY, L2=dx*dx+dy*dy||1e-6, thin=Math.min(1,hw*2);
+  const x0=Math.max(0,Math.floor(Math.min(AX,BX)-hw-1)), x1=Math.min(W-1,Math.ceil(Math.max(AX,BX)+hw+1)), y0=Math.max(0,Math.floor(Math.min(AY,BY)-hw-1)), y1=Math.min(Hh-1,Math.ceil(Math.max(AY,BY)+hw+1)); if(x0>x1||y0>y1) return;
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const px=x+.5-AX, py=y+.5-AY; let t=(px*dx+py*dy)/L2; t=t<0?0:t>1?1:t; const a=clamp(Math.max(hw,0.5)+0.5-Math.hypot(px-dx*t,py-dy*t),0,1)*thin;
+    if(a>0.004){ const i=y*W+x; inkPx(S,i,o,typeof col==='function'?col(i):col,a,x,y,bt); } }
+  S.mark(x0,y0,x1,y1); }
+function inkLine(S,pts,w,o,col,bt){ for(let k=1;k<pts.length;k++){ const a=pts[k-1], b=pts[k]; inkCap(S,a.x,a.y,b.x,b.y,typeof w==='function'?w((k-0.5)/(pts.length-1)):w,o,col,typeof bt==='function'?bt((k-1)/(pts.length-1)):bt); } }
+// convex polygon (doc units), any winding; cb(i,x,y,cov,xd,yd)
+function inkConvex(S,V,cb){ const q=S.q,W=S.w,Hh=S.h, n=V.length; if(n<3) return; let ar=0, x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(let k=0;k<n;k++){ const A=V[k], B=V[(k+1)%n]; ar+=A.x*B.y-B.x*A.y; x0=Math.min(x0,A.x); x1=Math.max(x1,A.x); y0=Math.min(y0,A.y); y1=Math.max(y1,A.y); }
+  const sg=ar>0?1:-1, E=[]; for(let k=0;k<n;k++){ const A=V[k], B=V[(k+1)%n], ex=(B.x-A.x)*q, ey=(B.y-A.y)*q, L=Math.hypot(ex,ey); if(L>1e-6) E.push([A.x*q,A.y*q,ex/L*sg,ey/L*sg]); }
+  const X0=Math.max(0,Math.floor(x0*q-1)), X1=Math.min(W-1,Math.ceil(x1*q+1)), Y0=Math.max(0,Math.floor(y0*q-1)), Y1=Math.min(Hh-1,Math.ceil(y1*q+1)); if(X0>X1||Y0>Y1) return;
+  for(let y=Y0;y<=Y1;y++){ const py=y+.5; for(let x=X0;x<=X1;x++){ const px=x+.5; let d=1e9; for(const e of E){ const s=e[2]*(py-e[1])-e[3]*(px-e[0]); if(s<d) d=s; } const cov=clamp(0.5+d,0,1); if(cov>0) cb(y*W+x,x,y,cov,px/q,py/q); } }
+  S.mark(X0,Y0,X1,Y1); }
+const along=(c,u)=>{ const P=c.pts; let lo=0, hi=P.length-1; if(u<=P[0].u) return {p:P[0],k:0}; if(u>=P[hi].u) return {p:P[hi],k:hi}; while(hi-lo>1){ const m=(lo+hi)>>1; if(P[m].u<u) lo=m; else hi=m; } return {p:P[hi],k:hi}; };
+const bez=(a,b,cx,cy,N)=>{ const o=[]; for(let k=0;k<=N;k++){ const t=k/N, s=1-t; o.push({x:s*s*a.x+2*s*t*cx+t*t*b.x,y:s*s*a.y+2*s*t*cy+t*t*b.y,t}); } return o; };
+
+// 34 Tangled Wires — a distressed screen-print ink mass (dry-brush streaks, grey plates) tangled in sagging cables, loops and clamps
+defBrush({polish:0,id:'wires',name:'Tangled Wires',desc:'Distressed black screen-print ink with dry-brush streaks and grey plates, tangled in sagging cables, coiled loops and clamps; long wires stretch away across the page.',
+  defaults:{size:34,wireSize:17,color:'#121212',paper:'#f5f4f0',grey:'#6b6b6b',distress:0.7,streaks:0.6,plates:0.45,cables:1,loops:1,coils:0.3,long:0.7,droop:0.6,clamps:0.6,cableW:1,whiteOver:0.6,pressure:0.4,taperIn:0.1,taperOut:0.2,wvar:0.25,wfreq:0.6,smooth:0.5},
+  scene:{bg:'#f5f4f0',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.04},
+  ui:[{k:'color',l:'Ink',t:'c',sw:['#121212','#000000','#1d2430','#3a1e1a']},{k:'grey',l:'Grey plates',t:'c',sw:['#6b6b6b','#8a8a8a','#4a4a4a']},{k:'paper',l:'Cables over ink',t:'c',sw:['#f5f4f0','#ffffff','#e8e2d4']},
+    {k:'distress',l:'Rough edges',t:'r',min:0,max:1.5,st:.01},{k:'streaks',l:'Dry-brush streaks',t:'r',min:0,max:1,st:.01},{k:'plates',l:'Grey plates',t:'r',min:0,max:1,st:.01},
+    {k:'wireSize',l:'Wire scale (independent of stroke width)',t:'r',min:4,max:60,st:0.5},{k:'cables',l:'Cables',t:'r',min:0,max:3,st:.01},{k:'loops',l:'Sagging loops',t:'r',min:0,max:1.5,st:.01},{k:'coils',l:'Coils around the stroke',t:'r',min:0,max:1.5,st:.01},{k:'long',l:'Long wires',t:'r',min:0,max:1.5,st:.01},
+    {k:'droop',l:'Droop',t:'r',min:0,max:1.5,st:.01},{k:'clamps',l:'Clamps',t:'r',min:0,max:1.5,st:.01},{k:'cableW',l:'Cable thickness',t:'r',min:0.3,max:3,st:.01},{k:'whiteOver',l:'White cables over the ink',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.an=AB(ctx,c,3); c.d.o={mode:6,reach:R*0.5*P.distress+2}; c.d.sd=(ctx.st.seed%997)*1.31; },
+  seg(ctx,c,i){ ropeSeg(ctx,c,i,c.d.o,false,1); },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, o=c.d.ink||(c.d.ink=mkInk(A)), ink=cOf(P), gr=hex2rgb(P.grey), sd=c.d.sd;
+    sdfEach(S,(i,x,y)=>{ const xd=(x+.5)/q, yd=(y+.5)/q, u=S.GU[i], v=S.GS[i];
+      // ragged, chipped silhouette
+      const sp=(S.G[i]+P.distress*R*(0.4*nz(xd*0.9+sd,yd*0.9)+0.12*(hash2(Math.floor(xd*2),Math.floor(yd*2)+7)-0.5)))*q; let a=clamp(0.5-sp,0,1); if(a<=0) return;
+      // dry-brush: white scratches running along the stroke, more toward one side
+      if(P.streaks>0){ const s=nz(u*0.05+sd,v*5.5+sd)*0.7+0.3*nz(u*0.21,v*13+sd), thr=0.5-0.32*P.streaks*(0.5+0.5*sstep(0,1.2,Math.abs(v+0.3))); if(s>thr) a*=1-sstep(thr,thr+0.03,s); }
+      // flecks and chips of paper: fine specks plus blocky screen-print chips torn out of the ink
+      if(P.distress>0){ if(hash2(Math.floor(xd*1.3)+11,Math.floor(yd*1.3)+3)<0.05*P.distress*(0.6+nz(xd*0.4,yd*0.4+sd))) a*=0.1;
+        const cs=R*0.55, gx=Math.floor(xd/cs+0.5*nz(yd*0.2,sd)), gy=Math.floor(yd/(cs*0.6)), h=hash2(gx+41,gy+(sd|0));
+        if(h<0.1*P.distress&&nz(xd*0.7+sd,yd*0.7)>0.0) a*=0.05; }
+      if(a<=0.004) return;
+      const pl=P.plates>0&&Math.abs(v)<1.1&&nz(xd*0.16+sd,yd*0.07)+0.15*nz(xd*0.9,yd*0.5)>0.62-0.4*P.plates, col=pl?gr:ink;
+      inkPx(S,i,o,col,a,x,y,an&&bf?bf(u):0); }); },
+  end(ctx,c){ const S=ctx.S, P=ctx.P, R=Math.max(2,P.wireSize||P.size*0.5), rng=c.rng, pts=c.pts, tot=c.total||0; if(pts.length<2||tot<1) return; // R: size unit of the cables, clamps and loops, set apart from the stroke width
+    const A=c.d.an||NOANIM, an=S.anim, ink=cOf(P), pap=hex2rgb(P.paper), oC=mkInk(A), oK=mkInk(A), cw=Math.max(0.6,R*0.1*P.cableW), wside=rng()<0.5?1:-1;
+    const bt=u=>an&&A.bf?A.bf(clamp(u,0,tot))+0.03:0, G=S.G, inside=i=>G[i]<-0.6/S.q;
+    const nC=Math.min(120,Math.round(P.cables*(14+tot/(R*0.9))));
+    const wire=(pp,w,white,u)=>{ const col=white?(i=>inside(i)?pap:ink):ink; inkLine(S,pp,t=>w*(0.85+0.3*Math.sin(t*9+u)),oC,col,t=>bt(u)+t*0.05); };
+    const clamp_=(x,y,ang,s,u)=>{ const V=[]; for(let k=0;k<6;k++){ const a=ang+k*Math.PI/3, rr=s*(k%3===0?1.35:0.8); V.push({x:x+Math.cos(a)*rr,y:y+Math.sin(a)*rr}); } inkConvex(S,V,(i,x,y,cov)=>inkPx(S,i,oK,ink,cov,x,y,bt(u)+0.04)); };
+    for(let n=0;n<nC;n++){ const u=tot*(0.05+0.9*rng()), {p,k}=along(c,u), ta=tanAt(c,k), nx=-Math.sin(ta), ny=Math.cos(ta), side=rng()<0.5?1:-1, w=cw*(0.6+0.9*rng()), white=rng()<P.whiteOver, r=Math.max(p.r,R*0.5);
+      const ty=rng(), sm=P.loops+P.coils+P.long*0.6+1e-6, tL=P.loops/sm, tC=P.coils/sm;
+      if(ty<tL){ // a sagging loop that leaves the stroke and comes back to it further on
+        const u2=clamp(u+(rng()<0.5?-1:1)*R*(1+7*rng()),0,tot), e=along(c,u2).p, d=R*(1.2+4.5*rng())*(0.6+0.6*P.droop), mx=(p.x+e.x)/2+nx*side*d, my=(p.y+e.y)/2+ny*side*d+R*P.droop*(1+4*rng());
+        const pp=bez(p,e,mx,my,28); wire(pp,w,white,u); if(rng()<P.clamps*0.5){ const m=pp[Math.floor(pp.length*(0.2+0.6*rng()))]; clamp_(m.x,m.y,ta,R*(0.14+0.12*rng()),u); } }
+      else if(ty<tL+tC){ // a coil wrapped around the stroke: part of a flattened ellipse, crossing over the ink in white
+        const rx=r*(1.05+0.5*rng()), ry=R*(0.3+0.5*rng()), a0=rng()*6.28, sweep=Math.PI*(0.9+1.1*rng()), pp=[], N=30;
+        for(let j=0;j<=N;j++){ const t=a0+sweep*j/N, ex=Math.cos(t)*rx, ey=Math.sin(t)*ry+(j/N)*R*0.6*(rng()<0.5?1:-1)*0; pp.push({x:p.x+nx*ex+Math.cos(ta)*ey,y:p.y+ny*ex+Math.sin(ta)*ey}); }
+        wire(pp,w,true,u); }
+      else { // a long wire stretching away, sagging under its own weight
+        const ang=(rng()<0.8?(wside>0?0:Math.PI)+(rng()-0.6)*0.7*wside:(wside>0?Math.PI:0)+(rng()-0.5)*0.6), L=R*(12+40*rng())*(0.4+0.6*P.long), e={x:p.x+Math.cos(ang)*L,y:p.y+Math.sin(ang)*L};
+        const pp=bez(p,e,(p.x+e.x)/2,(p.y+e.y)/2+L*P.droop*(0.02+0.1*rng()),40); wire(pp,w*(rng()<0.3?0.7:1.15),white,u);
+        if(rng()<P.clamps*0.6) for(let j=0;j<1+Math.floor(rng()*3);j++){ const m=pp[2+Math.floor(rng()*Math.min(10,pp.length-3))]; clamp_(m.x,m.y,ang,R*(0.12+0.14*rng()),u); } } }
+    if(P.clamps>0){ const m=Math.round(P.clamps*tot/(R*5)); for(let j=0;j<m;j++){ const u=tot*rng(), {p,k}=along(c,u), ta=tanAt(c,k), s=rng()<0.5?1:-1, rr=Math.max(p.r,R*0.4);
+        clamp_(p.x-Math.sin(ta)*s*rr*(0.9+0.3*rng()),p.y+Math.cos(ta)*s*rr*(0.9+0.3*rng()),ta,R*(0.16+0.16*rng()),u); } } }});
+
+// 35 Paper Shards — straight-cut translucent paper splinters: your stroke is cut into long pointed shards and a burst of smaller ones radiates from it
+defBrush({polish:0,id:'shards',name:'Paper Shards',desc:'Straight-cut translucent paper splinters: each stroke becomes long pointed shards, with a burst of smaller splinters and grey shadow pieces layered through it.',
+  defaults:{size:60,color:'#e6e4df',grey:'#6f6d69',opacity:0.9,anim:'bounce',animSpeed:1,dropH:2.5,dropDir:'above',burst:1,spread:0.8,shardLen:1,needles:0.2,shadows:0.35,cut:0.35,folds:0.4,texture:0.6,straight:0.6,pressure:0.3,taperIn:0,taperOut:0,smooth:0.6},
+  scene:{bg:'#0b0b0b',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.06},
+  ui:[{k:'color',l:'Paper',t:'c',sw:['#e6e4df','#f2f0ea','#d8d3c6','#c9d2da']},{k:'grey',l:'Shadow paper',t:'c',sw:['#8d8b87','#6e6c69','#5a5853']},{k:'opacity',l:'Paper opacity',t:'r',min:0.2,max:1,st:.01},{k:'anim',l:'Animation',t:'s',o:[['bounce','Bounce into place'],['shoot','Shoot out from the stroke'],['slice','Slice in tip to tip'],['drop','Appear one by one']]},{k:'animSpeed',l:'Animation speed',t:'r',min:0.3,max:3,st:.01},{k:'dropH',l:'Bounce drop height',t:'r',min:0.5,max:6,st:.01},{k:'dropDir',l:'Pieces fall from',t:'s',o:[['above','Above'],['below','Below'],['left','Left'],['right','Right']]},
+    {k:'burst',l:'Burst splinters',t:'r',min:0,max:3,st:.01},{k:'spread',l:'Burst spread',t:'r',min:0,max:1.5,st:.01},{k:'shardLen',l:'Splinter length',t:'r',min:0.3,max:2,st:.01},{k:'needles',l:'Thin needles',t:'r',min:0,max:1,st:.01},
+    {k:'shadows',l:'Grey shadow shards',t:'r',min:0,max:1,st:.01},{k:'cut',l:'Blunt cut ends',t:'r',min:0,max:1,st:.01},{k:'folds',l:'Crease lines',t:'r',min:0,max:1,st:.01},{k:'texture',l:'Paper texture',t:'r',min:0,max:1,st:.01},{k:'straight',l:'Cut curves into straight pieces',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ c.d.an=AB(ctx,c,7); c.d.sd=(ctx.st.seed%997)*1.13; c.d.pv=mkInk(c.d.an); },
+  seg(ctx,c,i){ const P=ctx.P, S=ctx.S, a=c.pts[i-1], b=c.pts[i];
+    if(!c.final){ inkCap(S,a.x,a.y,b.x,b.y,Math.max(0.6,P.size*0.06),c.d.pv,cOf(P),0); return; } // live: a thin guide; the shards are cut when you lift the pen
+    if(i!==c.pts.length-1) return;
+    const R=P.size*0.5, rng=c.rng, tot=c.total||0, A=c.d.an||NOANIM, an=S.anim, sd=c.d.sd, white=cOf(P), grey=hex2rgb(P.grey), col=[0,0,0];
+    const bt=u=>an&&A.bf?A.bf(clamp(u,0,tot)):0;
+    // one shard: tips a and b, widest points w1 (left) and w2 (right) at f1/f2 along it, optional blunt cut at the far end
+    // animation: every shard is cut in by a crisp slanted front. shoot: outward both ways from where it pierces the stroke;
+    // slice: from one tip to the other; drop: the whole shard at once. Grey shadow pieces land a beat later.
+    const sp=Math.max(0.3,P.animSpeed||1), mode=P.anim||'bounce';
+    if(an&&mode==='bounce'){ const B=S.bnc||(S.bnc={h:0,dur:0.11,dir:[0,1],min:1e9,max:-1e9}), d=({above:[0,1],below:[0,-1],left:[1,0],right:[-1,0]})[P.dropDir]||[0,1];
+      B.h=Math.min(600,Math.max(B.h,P.dropH*R*S.q)); B.dur=0.11/sp; B.dir=d; B.min=Math.min(B.min,bt(0)); B.max=Math.max(B.max,bt(tot)+0.03/sp); }
+    const shard=(ax,ay,bx,by,W,u0,u1,kind,pc)=>{ const L=Math.hypot(bx-ax,by-ay); if(L<1) return; W=Math.min(W,L*0.13); const ux=(bx-ax)/L, uy=(by-ay)/L, nx=-uy, ny=ux, f1=0.2+0.6*rng(), f2=clamp(f1+(rng()-0.5)*0.5,0.12,0.88), h1=W*(0.6+0.6*rng()), h2=W*(0.45+0.55*rng());
+      const V=[{x:ax,y:ay},{x:ax+ux*L*f1+nx*h1,y:ay+uy*L*f1+ny*h1}];
+      if(rng()<P.cut){ const cw=Math.min(h1,h2)*(0.3+0.5*rng()), bk=L*(0.03+0.08*rng()); V.push({x:bx-ux*bk+nx*cw,y:by-uy*bk+ny*cw},{x:bx-nx*cw*0.4,y:by-ny*cw*0.4}); } else V.push({x:bx,y:by});
+      V.push({x:ax+ux*L*f2-nx*h2,y:ay+uy*L*f2-ny*h2});
+      const rng0=rng(); const o=mkInk(A); if(an){ o.eid=++S.eidN; if(mode==='bounce') o.beh=8; } // each piece is its own element, so overlapping pieces keep their own timing
+      const base=kind==='grey'?grey:white, op=P.opacity*(kind==='grey'?0.55+0.3*rng():0.82+0.18*rng()), fold=rng()<P.folds?(rng()-0.5)*Math.min(h1,h2)*1.2:null, shade=(rng()-0.5)*0.12, ks=sd+rng()*50;
+      inkConvex(S,V,(i,x,y,cov,xd,yd)=>{ const t=clamp(((xd-ax)*ux+(yd-ay)*uy)/L,0,1); let k=1+shade*(t-0.5)*2;
+        if(P.texture>0){ k*=1-P.texture*(0.22*Math.abs(nz(xd*0.35+ks,yd*0.35))+0.07*hash2(Math.floor(xd*1.7),Math.floor(yd*1.7)+5)+0.07*sstep(0.2,0.5,nz(xd*0.06+ks,yd*0.06))); }
+        if(fold!=null){ const dl=Math.abs((xd-ax)*nx+(yd-ay)*ny-fold)*S.q; if(dl<1.2) k*=1-0.28*(1-dl/1.2); }
+        for(let j=0;j<3;j++) col[j]=clamp(base[j]*k,0,255);
+        let b; if(!an) b=0; else { const b0=bt(u0)+(kind==='grey'?0.02:0)/sp, dur=clamp(0.035*L/(R*12),0.02,0.1)/sp, slant=((xd-ax)*nx+(yd-ay)*ny)/Math.max(1,W)*dur*0.18;
+          b= mode==='drop'||mode==='bounce'?b0+(kind==='grey'?0:0.004*rng0): mode==='slice'?b0+t*dur+slant: (pc==null?bt(u0+(u1-u0)*t):b0+Math.abs(t-pc)*dur*1.6)+slant; }
+        inkPx(S,i,o,col,cov*op,x,y,Math.max(0,b)); }); };
+    // the stroke itself, cut into a few straight pieces
+    let V=c.pts.map(p=>({x:p.x,y:p.y,u:p.u,r:p.r}));
+    if(V.length>2){ V=glSimplify(V,R*(0.4+6*P.straight),Math.PI/4,0); }
+    const main=[]; for(let k=1;k<V.length;k++){ const a=V[k-1], b=V[k], ext=R*(0.4+1.2*rng()); const L=Math.hypot(b.x-a.x,b.y-a.y)||1, ux=(b.x-a.x)/L, uy=(b.y-a.y)/L;
+      main.push([a.x-ux*ext,a.y-uy*ext,b.x+ux*ext,b.y+uy*ext,R*(1.5+0.8*rng())*clamp((a.r+b.r)/(2*R),0.7,1.6),a.u,b.u]); }
+    // burst: splinters through random points along the stroke, fanned around its direction; grey shadow pieces go underneath
+    const nb=Math.round(P.burst*(1+tot/(R*14))), bs=[];
+    for(let k=0;k<Math.min(40,nb);k++){ const u=tot*(0.15+0.7*rng()), {p,k:j}=along(c,u), ta=tanAt(c,j)+(rng()-0.5)*2*P.spread*1.3+(rng()<0.25?Math.PI/2:0), L=Math.max(R*5,tot*(0.4+0.6*rng())*P.shardLen), off=L*(0.2+0.5*rng());
+      const needle=rng()<P.needles, W=needle?R*(0.25+0.25*rng()):R*(1.1+1.1*rng()), x0=p.x-Math.cos(ta)*off, y0=p.y-Math.sin(ta)*off;
+      bs.push([x0,y0,x0+Math.cos(ta)*L,y0+Math.sin(ta)*L,W,u,u+R*4,rng()<P.shadows?'grey':'white',off/L]); }
+    for(const s of bs) if(s[7]==='grey') shard(s[0],s[1],s[2],s[3],s[4],s[5],s[6],'grey',s[8]);
+    for(const s of main) shard(...s,'white',null);
+    for(const s of bs) if(s[7]!=='grey') shard(s[0],s[1],s[2],s[3],s[4],s[5],s[6],'white',s[8]); }});
+
+// 36 Cyber Sigil — smooth scimitar blades in cream with needle tips and curved claw barbs, set among thin red outlined slivers,
+// sawtooth edges and small outlined arrowheads, as in tribal-tech logo lettering
+// signed distance to a closed polygon (any shape), for sdfStamp
+function polySDF(V){ const n=V.length; return (px,py)=>{ let d=1e9, ins=false;
+  for(let a=0,b=n-1;a<n;b=a++){ const A=V[b], B=V[a], ex=B.x-A.x, ey=B.y-A.y, wx=px-A.x, wy=py-A.y, t=clamp((wx*ex+wy*ey)/(ex*ex+ey*ey||1e-9),0,1), dx=wx-ex*t, dy=wy-ey*t, dd=dx*dx+dy*dy; if(dd<d) d=dd;
+    if((A.y>py)!==(B.y>py)&&px<A.x+(py-A.y)*ex/ey) ins=!ins; }
+  return ins?-Math.sqrt(d):Math.sqrt(d); }; }
+// quadratic curve samples from a to b bowed by control point c
+const qcur=(a,c,b,N)=>{ const o=[]; for(let k=0;k<=N;k++){ const t=k/N, s=1-t; o.push({x:s*s*a.x+2*s*t*c.x+t*t*b.x,y:s*s*a.y+2*s*t*c.y+t*t*b.y}); } return o; };
+// a curved claw: wide base lying along the blade, both edges bowed the same way so it sweeps like a hook and ends in a needle point
+function sgClaw(S,p,ang,ba,L,bw,hook,u,sk){ const tx=Math.cos(ang), ty=Math.sin(ang), A={x:p.x-tx*bw,y:p.y-ty*bw}, B={x:p.x+tx*bw*0.35,y:p.y+ty*bw*0.35}, T={x:p.x+Math.cos(ba)*L,y:p.y+Math.sin(ba)*L};
+  const nx=-Math.sin(ba), ny=Math.cos(ba), h=hook*L, c1={x:(A.x+T.x)/2+nx*h,y:(A.y+T.y)/2+ny*h}, c2={x:(B.x+T.x)/2+nx*h*0.8,y:(B.y+T.y)/2+ny*h*0.8};
+  const V=qcur(A,c1,T,14).concat(qcur(T,c2,B,14).slice(1)); const cx=p.x, cy=p.y, W=V.map(q=>({x:q.x-cx,y:q.y-cy}));
+  sdfStamp(S,cx,cy,L+bw+sk,polySDF(W),{reach:sk*0.5+1.5,u,sk}); return {A,B,T,V}; }
+defBrush({polish:0,id:'sigil',name:'Cyber Sigil',desc:'Tribal-tech logo strokes: smooth cream scimitar blades with needle points and curved claw barbs, set among thin red outlined slivers with sawtooth edges, outlined arrowheads and little diamonds.',
+  defaults:{size:22,color:'#ddd8cf',line:'#e2453a',barbs:1.2,barbLen:1,hook:0.5,curveW:0.35,outline:0.9,trace:1,echoes:0.35,gap:1,teeth:0.6,shapes:0.2,arrows:0.3,sparks:0.4,lineW:0.17,redOnly:0,pressure:0.15,taperIn:0,taperOut:0,wvar:0,smooth:0.85,clean:0.8},
+  scene:{bg:'#060606',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.02},
+  ui:[{k:'color',l:'Blade',t:'c',sw:['#ddd8cf','#f0ece4','#c9c3b8','#e2453a','#111111']},{k:'line',l:'Red lines',t:'c',sw:['#e2453a','#ff3b30','#ddd8cf','#47b8ff','#111111']},
+    {k:'curveW',l:'Blade belly (where it is widest)',t:'r',min:0.1,max:0.6,st:.01},{k:'barbs',l:'Claw barbs',t:'r',min:0,max:2,st:.01},{k:'barbLen',l:'Barb length',t:'r',min:0.3,max:2.5,st:.01},{k:'hook',l:'Barb hook',t:'r',min:0,max:1.2,st:.01},
+    {k:'outline',l:'Red linework',t:'r',min:0,max:1,st:.01},{k:'trace',l:'Outline echoes of your stroke',t:'r',min:0,max:3,st:.01},{k:'echoes',l:'Outlined slivers',t:'r',min:0,max:3,st:.01},{k:'gap',l:'Sliver distance',t:'r',min:0,max:2.5,st:.01},{k:'teeth',l:'Sawtooth edges',t:'r',min:0,max:1.5,st:.01},
+    {k:'shapes',l:'Outline around the blade',t:'r',min:0,max:2,st:.01},{k:'arrows',l:'Outlined arrowheads',t:'r',min:0,max:1.5,st:.01},{k:'sparks',l:'Diamonds and triangles',t:'r',min:0,max:1.5,st:.01},{k:'lineW',l:'Line weight',t:'r',min:0.04,max:0.4,st:.01},{k:'redOnly',l:'Outline only (no blade)',t:'r',min:0,max:1,st:1}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.an=AB(ctx,c,3); c.d.o={mode:6,reach:1.5}; c.d.nb=R*(4+4*c.rng()); c.d.side=c.rng()<0.5?1:-1; c.d.barbs=[]; },
+  // the blade's half-width at arc length u: rises smoothly to its belly, then a long even taper into a needle tip; only a touch of pressure
+  bw(P,c,u,r){ const R=P.size*0.5, tot=c.final?c.total:1e9, L=Math.min(tot,1e8), pk=Math.max(R*3,L*P.curveW), t1=clamp(u/pk,0,1), t2=clamp((tot-u)/Math.max(R*4,tot-pk),0,1);
+    return Math.max(0.3,R*1.25*(0.85+0.15*r/R)*Math.pow(Math.sin(t1*Math.PI/2),0.9)*Math.pow(t2,1.1)); },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng, a=c.pts[i-1], b=c.pts[i], tot=c.final?c.total:1e9, br=BRUSH.sigil, ra=br.bw(P,c,a.u,a.r), rb=br.bw(P,c,b.u,b.r);
+    rope(ctx.S,{x:a.x,y:a.y,r:ra,u:a.u,base:0},{x:b.x,y:b.y,r:rb,u:b.u,base:0},c.d.o);
+    if(P.barbs>0&&b.u>=c.d.nb&&b.u>R*3&&rb>R*0.35&&(!c.final||b.u<tot-R*5)){ c.d.nb=b.u+R*(7+12*rng())/P.barbs; if(rng()<0.7) c.d.side=-c.d.side;
+      const w0=c.pts[Math.max(0,i-4)], ang=Math.atan2(b.y-w0.y,b.x-w0.x), s=c.d.side, fwd=rng()<0.72, ba=fwd?ang+s*(0.3+0.45*rng()):ang+Math.PI-s*(0.4+0.4*rng());
+      const L=R*(4+6*rng())*P.barbLen, cl=sgClaw(ctx.S,b,ang,ba,L,rb*(1.6+1.4*rng())+R*0.6,(fwd?-s:s)*P.hook*(0.08+0.12*rng()),b.u,R*0.2); c.d.barbs.push({...cl,u:b.u,s}); } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, o=c.d.ink||(c.d.ink=mkInk(A)), col=cOf(P);
+    sdfEach(S,(i,x,y)=>{ if(P.redOnly>=1) return; const a=clamp(0.5-S.G[i]*q,0,1); if(a>0) inkPx(S,i,o,col,a,x,y,an&&bf?bf(S.GU[i]):0); }); },
+  end(ctx,c){ const S=ctx.S, P=ctx.P, R=P.size*0.5, rng=c.rng, pts=c.pts, tot=c.total||0; if(pts.length<2||tot<R*2||P.outline<=0) return;
+    const A=c.d.an||NOANIM, an=S.anim, red=hex2rgb(P.line), o=mkInk(A), lw=Math.max(0.6,R*P.lineW), br=BRUSH.sigil, bt=u=>an&&A.bf?A.bf(clamp(u,0,tot))+0.06:0;
+    const line=(V,u,closed)=>{ const W=closed?V.concat([V[0]]):V; inkLine(S,W,lw,o,red,t=>bt(u)+t*0.05); };
+    const at=u=>{ const {p,k}=along(c,u); let a=tanAt(c,k); return {p,a,nx:-Math.sin(a),ny:Math.cos(a)}; };
+    // sawtooth: teeth along an edge pointing back against the stroke, like a serrated blade
+    const saw=(E,s,dir)=>{ if(E.length<2||rng()>P.teeth) return E; const out=[E[0]], k0=Math.floor(rng()*(E.length-1)), nT=2+Math.floor(rng()*3);
+      for(let k=1;k<E.length;k++){ const a=E[k-1], b=E[k]; if(k-1===k0){ const L=Math.hypot(b.x-a.x,b.y-a.y)||1, ux=(b.x-a.x)/L, uy=(b.y-a.y)/L, h=R*(0.6+0.8*rng()), st=Math.min(L/(nT+1),R*1.6);
+          for(let j=1;j<=nT;j++){ const m={x:a.x+ux*st*j,y:a.y+uy*st*j}; out.push({x:m.x-ux*st*0.85*dir+(-uy)*s*h,y:m.y-uy*st*0.85*dir+ux*s*h},m); } } out.push(b); } return out; };
+    // 0) red echoes of the stroke itself: the blade-and-claw silhouette you drew, traced as a thin outline again, nudged off,
+    //    tilted and scaled a little, and only partly traced, like a second hand going over the shape
+    if(P.trace>0){ const G=S.G, GU=S.GU, q=S.q, Wd=S.w, Hh=S.h, GA=S.GA; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+      for(const i of GA){ if(G[i]>0) continue; const x=i%Wd, y=(i-x)/Wd; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+      if(x1>x0){ const cap=R*4, gAt=(xd,yd)=>{ const fx=xd*q-0.5, fy=yd*q-0.5, ix=Math.floor(fx), iy=Math.floor(fy); if(ix<0||iy<0||ix>=Wd-1||iy>=Hh-1) return cap; const tx=fx-ix, ty=fy-iy, k=iy*Wd+ix, g=j=>Math.min(cap,G[j]);
+          return (g(k)*(1-tx)+g(k+1)*tx)*(1-ty)+(g(k+Wd)*(1-tx)+g(k+Wd+1)*tx)*ty; }, uAt=(xd,yd)=>{ const ix=clamp(Math.round(xd*q-0.5),0,Wd-1), iy=clamp(Math.round(yd*q-0.5),0,Hh-1); return GU[iy*Wd+ix]; };
+        const cx=(x0+x1+1)/2/q, cy=(y0+y1+1)/2/q, hw=(x1-x0+1)/2/q, hh=(y1-y0+1)/2/q, nT=Math.max(1,Math.round(P.trace*(1.5+rng()*1.5)));
+        for(let m=0;m<nT;m++){ const th=(rng()-0.5)*0.4, sc=1.02+0.2*rng(), dd=R*(1.8+3.5*rng())*P.gap, da=rng()*6.283, dx=Math.cos(da)*dd, dy=Math.sin(da)*dd*0.7, g=0;
+          const keep=0.5+0.45*rng(), ph=rng()*50, ct=Math.cos(th), st=Math.sin(th), ext=Math.hypot(hw,hh)*sc+R*2, X0=Math.max(0,Math.floor((cx+dx-ext)*q)), X1=Math.min(Wd-1,Math.ceil((cx+dx+ext)*q)), Y0=Math.max(0,Math.floor((cy+dy-ext)*q)), Y1=Math.min(Hh-1,Math.ceil((cy+dy+ext)*q));
+          for(let y=Y0;y<=Y1;y++) for(let x=X0;x<=X1;x++){ const ox=(x+.5)/q-cx-dx, oy=(y+.5)/q-cy-dy, sx=cx+(ox*ct+oy*st)/sc, sy=cy+(-ox*st+oy*ct)/sc, v=gAt(sx,sy);
+            const a=clamp((lw*0.5-Math.abs(v-g))*q+0.5,0,1); if(a<=0.004) continue; const u=uAt(sx,sy); if(nz(u*0.012+ph,m*3.7)>keep*1.4-0.7) continue;
+            inkPx(S,y*Wd+x,o,red,a,x,y,bt(u)); }
+          S.mark(X0,Y0,X1,Y1); } } }
+    // 1) outlined slivers riding beside the blade: long narrow pointed shapes with straight runs, crisp corners and the odd step jog
+    const nE=Math.round(P.echoes*P.outline*(1+tot/(R*35))*(0.7+0.6*rng()));
+    for(let m=0;m<nE;m++){ const span=tot*(0.3+0.55*rng()), u0=rng()*(tot-span), u1=u0+span, s=rng()<0.5?1:-1, d0=R*(1.2+3*rng())*P.gap, w=R*(0.5+0.9*rng()), jog=rng()<0.45?{t:0.3+0.4*rng(),d:(rng()<0.5?-1:1)*R*(0.7+0.9*rng())}:null;
+      const Lf=[], Rt=[], N=Math.max(4,Math.round(span/(R*1.2)));
+      for(let j=0;j<=N;j++){ const t=j/N, u=u0+span*t, f=at(u), off=s*(br.bw(P,c,u,f.p.r)+d0+(jog&&t>jog.t?jog.d:0)), hw=w*Math.pow(Math.sin(Math.PI*Math.min(1,t*1.15)),0.55)+0.3;
+        Lf.push({x:f.p.x+f.nx*(off+hw),y:f.p.y+f.ny*(off+hw)}); Rt.push({x:f.p.x+f.nx*(off-hw),y:f.p.y+f.ny*(off-hw)}); }
+      const e=at(u1), tipL=R*(1.5+5*rng()), off=s*(br.bw(P,c,u1,e.p.r)+d0+(jog?jog.d:0)), tip={x:e.p.x+Math.cos(e.a)*tipL+e.nx*off,y:e.p.y+Math.sin(e.a)*tipL+e.ny*off};
+      const E1=saw(glSimplify(Lf,R*0.35,Math.PI/4,0),s,1), E2=glSimplify(Rt,R*0.35,Math.PI/4,0).reverse();
+      line(E1.concat([tip],E2),u0,true); }
+    // 2) a cut-out contour around a stretch of the blade, set off from it, ending in a point past the blade
+    const nS=Math.round(P.shapes*P.outline*(0.5+tot/(R*60))*(0.5+rng()));
+    for(let m=0;m<nS;m++){ const span=tot*(0.3+0.45*rng()), u0=rng()*(tot-span), u1=u0+span, g=R*(0.5+0.8*rng())*P.gap+lw*2, Lf=[], Rt=[], N=Math.max(4,Math.round(span/(R*1.2)));
+      for(let j=0;j<=N;j++){ const u=u0+span*j/N, f=at(u), w=br.bw(P,c,u,f.p.r)+g; Lf.push({x:f.p.x+f.nx*w,y:f.p.y+f.ny*w}); Rt.push({x:f.p.x-f.nx*w,y:f.p.y-f.ny*w}); }
+      const e=at(u1), tip={x:e.p.x+Math.cos(e.a)*R*(1.5+3*rng()),y:e.p.y+Math.sin(e.a)*R*(1.5+3*rng())}, b0=at(u0), tail={x:b0.p.x-Math.cos(b0.a)*R*(1+2*rng()),y:b0.p.y-Math.sin(b0.a)*R*(1+2*rng())};
+      line([tail].concat(saw(glSimplify(Lf,R*0.4,Math.PI/4,0),-1,1),[tip],glSimplify(Rt,R*0.4,Math.PI/4,0).reverse()),u0,true); }
+    // 3) some claws get a red outline of their own, slightly larger
+    for(const cl of c.d.barbs){ if(rng()>P.outline*0.35) continue; const cx=(cl.A.x+cl.B.x+cl.T.x)/3, cy=(cl.A.y+cl.B.y+cl.T.y)/3, k=1.25;
+      line(cl.V.filter((q,j)=>j%2===0).map(q=>({x:cx+(q.x-cx)*k,y:cy+(q.y-cy)*k})),cl.u,false); }
+    // 4) outlined arrowheads on short shafts, pointing on along the stroke or off it
+    const na=Math.round(P.arrows*P.outline*(0.5+tot/(R*45))*(0.5+rng())); for(let j=0;j<na;j++){ const u=tot*(0.05+0.9*rng()), f=at(u), s=rng()<0.5?1:-1, ang=rng()<0.5?f.a-s*0.25:f.a+s*(1.1+0.5*rng()), L=R*(3+5*rng());
+      const bx=f.p.x+f.nx*s*(br.bw(P,c,u,f.p.r)+R*(1+2*rng())), by=f.p.y+f.ny*s*(br.bw(P,c,u,f.p.r)+R*(1+2*rng())), tx=bx+Math.cos(ang)*L, ty=by+Math.sin(ang)*L, hw=R*(0.45+0.3*rng()), hl=R*(1+0.6*rng()), nx=-Math.sin(ang), ny=Math.cos(ang), ca=Math.cos(ang), sa=Math.sin(ang);
+      line([{x:bx+nx*hw*0.3,y:by+ny*hw*0.3},{x:tx-ca*hl+nx*hw*0.3,y:ty-sa*hl+ny*hw*0.3},{x:tx-ca*hl+nx*hw,y:ty-sa*hl+ny*hw},{x:tx,y:ty},{x:tx-ca*hl-nx*hw,y:ty-sa*hl-ny*hw},{x:tx-ca*hl-nx*hw*0.3,y:ty-sa*hl-ny*hw*0.3},{x:bx-nx*hw*0.3,y:by-ny*hw*0.3}],u,true); }
+    // 5) small outlined diamonds and triangles floating nearby
+    const ns=Math.round(P.sparks*P.outline*(0.5+tot/(R*40))*(0.5+rng())); for(let j=0;j<ns;j++){ const u=tot*rng(), f=at(u), s=rng()<0.5?1:-1, d=R*(2.5+7*rng()), cx=f.p.x+f.nx*s*d, cy=f.p.y+f.ny*s*d, a=R*(0.4+0.5*rng()), r0=f.a+(rng()-0.5);
+      const tri=rng()<0.5, V=(tri?[0,1,2]:[0,1,2,3]).map(m=>{ const t=r0+m*(tri?2.094:Math.PI/2), rr=tri?a:(m%2?a*0.45:a); return {x:cx+Math.cos(t)*rr,y:cy+Math.sin(t)*rr}; }); line(V,u,true); } }});
+
 // Eraser (hidden)
 defBrush({id:'eraser',name:'Eraser',hidden:true,desc:'Removes relief and material.',defaults:{size:30,hard:0.6,pressure:0.4,taperIn:0,taperOut:0,clean:0.3},
   ui:[{k:'hard',l:'Hardness',t:'r',min:0,max:0.95,st:.01}],
@@ -1768,7 +1956,7 @@ const VS=`#version 300 es
 in vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }`;
 const COMMON_GLSL=`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D uD; uniform sampler2D uT; uniform sampler2D uX; uniform sampler2D uTu; uniform sampler2D uXu; uniform int uWet;
+uniform sampler2D uD; uniform sampler2D uT; uniform sampler2D uX; uniform sampler2D uTu; uniform sampler2D uXu; uniform int uWet; uniform ivec2 uBDir;
 uniform ivec2 uSize; uniform float uQ; uniform vec3 uL; uniform float uRelief; uniform float uRefl; uniform float uShine;
 out vec4 o;
 float Hs(ivec2 p){ p=clamp(p,ivec2(0),uSize-1); return texelFetch(uD,p,0).r; }
@@ -1858,7 +2046,7 @@ vec3 pal(float t){ t=clamp(t,0.,1.); float s=uRefl;
   float tq=mix(t,(smoothstep(0.30,0.34,t)+smoothstep(0.66,0.70,t))*0.5,s*0.85);
   return tq<0.5?mix(uKs,uKm,tq*2.):mix(uKm,uKh,tq*2.-1.); }
 void main(){
-  ivec2 p=docP(); vec4 D=texelFetch(uD,p,0); float h=D.r; vec4 T=Tsel(p,D.g); vec4 X=Xsel(p,D.g);
+  ivec2 p=docP(); vec4 D=texelFetch(uD,p,0); if(D.a>9.5){ p=clamp(p+uBDir*int(D.a-10.+0.5),ivec2(0),uSize-1); D.a=0.; } float h=D.r; vec4 T=Tsel(p,D.g); vec4 X=Xsel(p,D.g);
   int m=int(T.a*255.+0.5); vec3 alb=T.rgb; float vr=X.r, ink=X.g*clamp(D.b,0.,1.), grn=X.b, gls=X.a;
   { float wv=clamp(D.b-1.,0.,1.); bool inky=(m==10||m==22||m==18||m==23);
     if(uWet==1||uWet==2){ if(inky&&wv>0.) alb*=1.-0.2*wv; }
@@ -2061,6 +2249,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uH; uniform sampler2D uHu; uniform sampler2D uB; uniform ivec2 uSize; uniform int uAnim;
 uniform float uP; uniform float uWB; uniform float uWP; uniform float uBulge; uniform float uSink; uniform int uCB; uniform int uCP;
 uniform sampler2D uT; uniform sampler2D uTu; uniform int uReveal;
+uniform int uBOn; uniform float uBH; uniform float uBDur; uniform ivec2 uBDir; // bouncing pieces (Paper Shards): drop height in px, flight time, direction they fall along
 out vec4 o;
 float rh(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
 float rn(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y); }
@@ -2073,14 +2262,18 @@ float grow(float enc,float p,out float g){
   if(k==3) return easeK(0,d/(uWB*0.8));
   if(k==5) return easeK(0,d/(uWB*1.6));
   if(k==6) return easeK(0,d/(uWB*0.8));   // spray: plain timing, no glow
+  if(k==7) return d>0.?1.:0.;   // paper shards: cut in crisp, no fade
+  if(k==8) return d>0.?1.:0.;   // bouncing pieces: whole, no fade (their motion is done in main)
   float x=d/uWB; g=x; return easeK(uCB,x);
 }
 float reveal(float enc,int mat,vec2 fp,float mt,inout float fx){
     float beh=floor(enc*0.25+1e-4), bb=enc-beh*4., x=(uP-bb)/max(0.005,uWB);
     bool inky=(mat==10||mat==22||mat==18||mat==23);
     float cov=-1., wet=0.;
-    bool spray=beh>5.5;
-    if(spray&&uReveal<=4){ // spray: paint builds up as a mist of fine specks that thicken into the soft tone, no blot or flash
+    bool spray=beh>5.5&&beh<6.5, shard=beh>6.5&&beh<8.5;
+    if(shard&&uReveal<=4){ // paper shards: each piece is cut in by a sharp front (its timing is baked into the births), no blot, no glow
+      cov=x>0.?1.:0.;
+    } else if(spray&&uReveal<=4){ // spray: paint builds up as a mist of fine specks that thicken into the soft tone, no blot or flash
       float thr=0.55*rh(fp)+0.3*rn(fp*0.05); float k=clamp((x-0.8*thr)/0.5,0.,1.); cov=k*k*(3.-2.*k);
     } else if(uReveal==1){ // material: each material laid down its own way
       if(inky){ float thr=0.05+0.8*rfbm(fp*0.09)+0.1*rh(fp); cov=smoothstep(thr,thr+0.05,x); wet=cov*(1.-smoothstep(thr+0.05,thr+0.45,x)); }
@@ -2112,10 +2305,23 @@ float reveal(float enc,int mat,vec2 fp,float mt,inout float fx){
     else if(mt>0.012) mt=max(mt,0.0121);   // solid materials rise without going see-through
       return mt;
 }
+// a ball dropped on the floor: lands at 0.36, then two smaller bounces, settles at 1
+float bounceE(float t){ const float n=7.5625, d=2.75; if(t<1./d) return n*t*t; if(t<2./d){ t-=1.5/d; return n*t*t+0.75; } if(t<2.5/d){ t-=2.25/d; return n*t*t+0.9375; } t-=2.625/d; return n*t*t+0.984375; }
+bool isBnc(float e){ if(e<0.) return false; float be=floor(e*0.25+1e-4); return be>7.5&&be<8.5; }
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy); // stored in document rows, same as the source textures
   float h=texelFetch(uH,p,0).r;
   if(uAnim==0){ o=vec4(h,0.,1.,0.); return; }
+  // bouncing pieces move: look back along the fall direction for the piece that is passing over this pixel right now
+  // (every pixel of a piece shares one birth, so its whole shape sits at the same offset); the latest-born match is on top
+  int bOff=0, bLay=-1;
+  if(uBOn==1){ float best=-1e9;
+    for(int k=0;k<=600;k++){ if(float(k)>uBH+0.5) break; ivec2 q=p+uBDir*k; if(q.x<0||q.y<0||q.x>=uSize.x||q.y>=uSize.y) break;
+      vec2 Bq=texelFetch(uB,q,0).rg;
+      for(int l=0;l<2;l++){ float e=l==0?Bq.x:Bq.y; if(!isBnc(e)) continue; float b=e-32., tau=(uP-b)/uBDur; if(tau<0.) continue;
+        float hh=uBH*(1.-bounceE(min(tau,1.))); if(abs(hh-float(k))<=0.5&&b>best){ best=b; bOff=k; bLay=l; } } }
+    if(bLay>=0){ float e=texelFetch(uB,p,0).r; if(e>=0.&&!isBnc(e)){ float be=floor(e*0.25+1e-4), dummy; if(e-be*4.>best&&grow(e,uP,dummy)>0.012) bLay=-1; } } // something drawn later stays on top
+    if(bLay>=0){ p+=uBDir*bOff; h=texelFetch(uH,p,0).r; } }
   vec2 B=texelFetch(uB,p,0).rg; float gt,gu; float mt=grow(B.x,uP,gt);
   bool hasU=B.y>=0.; float mu=0., hu=0.;
   if(hasU){ mu=grow(B.y,uP,gu); hu=texelFetch(uHu,p,0).r*clamp(mu,0.,1.6); }
@@ -2123,6 +2329,10 @@ void main(){
   if(uReveal>=1&&B.x>=0.) mt=reveal(B.x,int(texelFetch(uT,p,0).a*255.+0.5),vec2(p),mt,fx);
   // the layer underneath is revealed exactly the same way, so where strokes overlap their fronts match
   if(uReveal>=1&&hasU){ mu=reveal(B.y,int(texelFetch(uTu,p,0).a*255.+0.5),vec2(p),mu,fxu); hu=texelFetch(uHu,p,0).r*clamp(mu,0.,1.6); }
+  if(uBOn==1){ bool tb=isBnc(B.x), ub=hasU&&isBnc(B.y);
+    if(bLay==0){ mt=1.; fx=0.; if(ub&&bOff>0){ mu=0.; hu=0.; } }
+    else if(bLay==1){ mt=0.; mu=1.; hu=texelFetch(uHu,p,0).r; }
+    else { if(tb) mt=0.; if(ub){ mu=0.; hu=0.; } } }
   float hd=mix(hu,h,clamp(mt,0.,1.8));
   float lay= mt>0.012 ? 0. : (hasU&&mu>0.012 ? 1. : 2.);
   // ink fading in over earlier ink: tell the shading pass to blend the two instead of dropping the ink underneath
@@ -2134,6 +2344,7 @@ void main(){
   float m= lay<0.5 ? mt : (lay<1.5 ? mu : 0.);
   float glow= (lay<0.5&&gt>0.&&gt<1.4) ? pow(sin(gt/1.4*3.14159),2.) : 0.;
   if(fx>0.&&lay<0.5) glow=-fx;
+  if(bLay>=0&&bOff>0) glow=10.+float(bOff); // shading reads this pixel's colour from the moving piece
   o=vec4(hd*uSink,lay,m*uSink,glow);
 }`;
 const FS_POST=COMMON_GLSL+`
@@ -2254,11 +2465,13 @@ class Renderer{
     let u=this.pD.u; gl.useProgram(this.pD.p);
     tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uTu) tx(u,4,this.tTu,'uTu'); if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
     gl.uniform2i(u.uSize,S.w,S.h); gl.uniform1i(u.uAnim,A?1:0);
+    const BN=S.bnc, bOn=!!(A&&BN&&A.p>=BN.min-1e-4&&A.p<=BN.max+BN.dur), bd=BN?BN.dir:[0,1];
+    if(u.uBOn){ gl.uniform1i(u.uBOn,bOn?1:0); gl.uniform1f(u.uBH,BN?BN.h:0); gl.uniform1f(u.uBDur,BN?BN.dur:1); gl.uniform2i(u.uBDir,bd[0],bd[1]); }
     if(A){ gl.uniform1f(u.uP,A.p); gl.uniform1f(u.uWB,A.wB); gl.uniform1f(u.uWP,A.wP); gl.uniform1f(u.uBulge,A.bulge); gl.uniform1f(u.uSink,A.sink); gl.uniform1i(u.uCB,A.cB); gl.uniform1i(u.uCP,A.cP); }
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbD); gl.viewport(0,0,S.w,S.h); gl.drawArrays(gl.TRIANGLES,0,3);
     const bind=(pr)=>{ gl.useProgram(pr.p); const u=pr.u;
       tx(u,0,this.tD,'uD'); tx(u,1,this.tT,'uT'); tx(u,2,this.tX,'uX'); tx(u,4,this.tTu,'uTu'); tx(u,5,this.tXu,'uXu');
-      gl.uniform2i(u.uSize,S.w,S.h); gl.uniform1f(u.uQ,S.q); gl.uniform3f(u.uL,L[0],L[1],L[2]); gl.uniform1f(u.uRelief,sc.relief); gl.uniform1f(u.uRefl,sc.refl); if(u.uShine) gl.uniform1f(u.uShine,sc.shine); return u; };
+      gl.uniform2i(u.uSize,S.w,S.h); if(u.uBDir){ const bd=S.bnc?S.bnc.dir:[0,1]; gl.uniform2i(u.uBDir,bd[0],bd[1]); } gl.uniform1f(u.uQ,S.q); gl.uniform3f(u.uL,L[0],L[1],L[2]); gl.uniform1f(u.uRelief,sc.relief); gl.uniform1f(u.uRefl,sc.refl); if(u.uShine) gl.uniform1f(u.uShine,sc.shine); return u; };
     u=bind(this.pS);
     gl.uniform3fv(u.uLightCol,c3(sc.lightCol)); gl.uniform1f(u.uInt,sc.intensity); gl.uniform1f(u.uAmb,sc.ambient); gl.uniform1f(u.uShLen,sc.shadowLen); gl.uniform1f(u.uShStr,sc.shadowStr); gl.uniform1f(u.uAO,sc.ao); gl.uniform1f(u.uShSoft,sc.shadowSoft==null?0.6:sc.shadowSoft);
     gl.uniform3fv(u.uBg,c3(sc.bg)); gl.uniform1i(u.uBgType,sc.bgType); gl.uniform1i(u.uTransp,sc.transparent?1:0); gl.uniform3fv(u.uKs,c3(sc.kShadow)); gl.uniform3fv(u.uKm,c3(sc.kMid)); gl.uniform3fv(u.uKh,c3(sc.kHigh));
@@ -2603,7 +2816,7 @@ const SCENE_RESET=['bg','bgType','shadowStr','shadowLen','shadowSoft','refl','sh
 const GLOBAL0={size:1,pool:0,thin:0,wvar:0,taper:0,pressure:1,wobble:0,bubbles:0,sink:0};
 let doc={global:Object.assign({},GLOBAL0),aspect:'4:3',strokes:[],scene:Object.assign({},SCENE0),nextId:1,anim:Object.assign({},ANIM0)};
 let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true,refOn:true,refOp:0.35};
-const BRUSH_VER=30; // bump when brush defaults change so saved brush settings don't hide the new look
+const BRUSH_VER=34; // bump when brush defaults change so saved brush settings don't hide the new look
 let S, R, bgImg=null, undoS=[], redoS=[];
 const sc=()=>doc.scene;
 function Lvec(s){ const a=s.az*Math.PI/180, e=s.el*Math.PI/180; return [Math.cos(a)*Math.cos(e),-Math.sin(a)*Math.cos(e),Math.sin(e)]; }
