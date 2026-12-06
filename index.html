@@ -1143,6 +1143,10 @@ const FPRINT={periwinkle:{stem:['#a5a2d6','#9592cc','#b6b3e0','#8986c4','#c3c0e6
   violet:{stem:['#7a6fb3','#6c62a6','#8c82c0'],leaf:['#8579bd','#9c92cc','#6d63a8'],flower:['#4e3f86','#634f96','#7e5c9c','#9a6fa0'],green:['#7f9a8a']},
   mauve:{stem:['#9b88b4','#8a789f','#ad9cc2'],leaf:['#a796be','#bcaed0','#8d7aa6'],flower:['#7d5a8c','#94688f','#b07fa0','#6a4f80'],green:['#8fa596']},
   ink:{stem:['#3d3b5a','#4a4868'],leaf:['#45436a','#5a5880'],flower:['#2a2840','#3b3858'],green:['#4a5650']}};
+// while drawing live, the painting of strands, leaves and clusters is queued and done a few milliseconds per frame (the random
+// choices are still made right away, in the same order), so a big strand never stalls the pen; the finished stroke paints at once
+function flQ(c,fn){ if(c.d.q) c.d.q.push(fn); else fn(); }
+function flDrain(c,ms){ const q=c.d.q; if(!q||c.d.qi>=q.length) return; const t0=performance.now(); while(c.d.qi<q.length){ q[c.d.qi++](); if(performance.now()-t0>ms) break; } if(c.d.qi>=q.length){ q.length=0; c.d.qi=0; } }
 function flowersPrint(ctx,c,i){
   const P=ctx.P, S=ctx.S, a=c.pts[i-1], b=c.pts[i], rng=c.rng, pal=FPRINT[P.palette]||FPRINT.periwinkle;
   const pick=arr=>hex2rgb(arr[Math.floor(rng()*arr.length)]), gr=P.grainAmt, rough=P.rough, sd=(ctx.st.seed%89)*2.3;
@@ -1152,9 +1156,9 @@ function flowersPrint(ctx,c,i){
         return [0,1,2].map(k=>{ const v=col[k]*m; return clamp(v+(250-v)*lw,0,255); }); },
       covf:(q,x,y)=>{ const e=q+r2*0.22*(nz(x*fq+sd,y*fq)*0.7+nz(x*fq*3.1,y*fq*3.1+sd)*0.3); let cv=sstep(1,soft,e); if(g2>0){ const h=hash2(Math.floor(x*1.6),Math.floor(y*1.6)); cv*=1-g2*0.7*(h>0.7?1:0)-g2*0.2*h; } return cv; }},
       AP(ctx,c,u,dl,3,0.005),extra||{}); };
-  const line=(p,q,r0,r1,o)=>rope(S,{x:p.x,y:p.y,r:r0,u:0,base:0},{x:q.x,y:q.y,r:r1,u:0,base:0},o);
+  const line=(p,q,r0,r1,o)=>{ const A={x:p.x,y:p.y,r:r0,u:0,base:0}, B={x:q.x,y:q.y,r:r1,u:0,base:0}; flQ(c,()=>rope(S,A,B,o)); };
   // a small pointed leaflet (flat silhouette)
-  const leaflet=(x,y,ang,L,col,u,dl)=>leaf(S,x,y,ang,L,L*P.leafW*(0.42+0.22*rng()),0,Object.assign(ink(col,dl,u),{shape:0,thick:0.4,curl:(rng()-0.5)*0.6}));
+  const leaflet=(x,y,ang,L,col,u,dl)=>{ const W=L*P.leafW*(0.42+0.22*rng()), o=Object.assign(ink(col,dl,u),{shape:0,thick:0.4,curl:(rng()-0.5)*0.6}); flQ(c,()=>leaf(S,x,y,ang,L,W,0,o)); };
   // pinnate compound leaf: a short rachis with pairs of leaflets, drooping
   const compound=(x,y,ang,u,dl)=>{ const n=Math.floor(rng()*3), L=P.leafSize*(9+8*rng()), col=rng()<P.green*0.6?pick(pal.green):pick(pal.leaf); let px=x,py=y, an=ang; const sp=L*0.62;
     const o=ink(col,dl,u,null,0.3,0.5); for(let k=0;k<=n;k++){ const nx=px+Math.cos(an)*sp, ny=py+Math.sin(an)*sp; line({x:px,y:py},{x:nx,y:ny},0.55,0.5,o);
@@ -1170,10 +1174,10 @@ function flowersPrint(ctx,c,i){
     line({x,y},{x:x+Math.sin(tilt)*L,y:y+Math.cos(tilt)*L},0.9,0.4,ink(pick(pal.stem),dl,u,null,0.4));
     const bo=ink(pick(pal.flower),dl+0.02,u,null,0.6,2.6,1.8), nb=5; let pb=null;
     for(let k=0;k<=nb;k++){ const t=k/nb, q={x:x+Math.sin(tilt)*L*t*0.9+(rng()-0.5)*W*0.3,y:y+Math.cos(tilt)*L*t*0.9,r:W*0.48*(1-0.6*t)*(0.75+0.45*rng()),u:0,base:0};
-      if(pb) rope(S,pb,q,bo.birth!=null?Object.assign({},bo,{birth:bo.birth+t*0.06}):bo); pb=q; }
+      if(pb){ const A=pb, oo=bo.birth!=null?Object.assign({},bo,{birth:bo.birth+t*0.06}):bo; flQ(c,()=>rope(S,A,q,oo)); } pb=q; }
     for(let k=0;k<n;k++){ const t=Math.pow(rng(),0.8), w=W*0.85*(1-0.7*t)*(rng()*2-1), cx=x+Math.sin(tilt)*L*t+w, cy=y+Math.cos(tilt)*L*t+(rng()-0.5)*3;
       const col=rng()<P.green*0.15?pick(pal.green):pick(pal.flower), s=P.clusterSize*(3+5*rng())*(1-0.35*t);
-      leaf(S,cx,cy,rng()*6.283,s,s*(0.38+0.25*rng()),0,Object.assign(ink(col,dl+0.02+t*0.08,u),{shape:rng()<0.5?1:0,thick:0.4})); } };
+      const la=rng()*6.283, lw2=s*(0.38+0.25*rng()), lo=Object.assign(ink(col,dl+0.02+t*0.08,u),{shape:rng()<0.5?1:0,thick:0.4}); flQ(c,()=>leaf(S,cx,cy,la,s,lw2,0,lo)); } };
   // a hanging strand: falls under gravity with a slow sway, sprouting leaves, side twigs and racemes
   const strand=(x,y,ang,len,w0,depth,u,dl)=>{ const step=3.5, N=Math.max(4,Math.round(len/step)), col=depth<(P.depth|0)?hex2rgb(pal.stem[Math.min(pal.stem.length-1,2+Math.floor(rng()*3))]):pick(pal.stem), o=ink(col,dl,u,null,0.25,0.5), ph=rng()*6.28, sw=P.sway*(0.6+0.8*rng());
     let px=x,py=y,an=ang, nextLeaf=8+rng()*10*P.spacing;
@@ -1211,8 +1215,9 @@ defBrush({polish:0,id:'flowers',name:'Trailing Flowers',desc:'Curtains of hangin
     {k:'flowers',l:'Flower clusters',t:'r',min:0,max:2,st:.01},{k:'clusterSize',l:'Cluster size',t:'r',min:0.3,max:3,st:.01},{k:'clusterFill',l:'Cluster fullness',t:'r',min:0.2,max:2.5,st:.01},
     {k:'green',l:'Green leaves',t:'r',min:0,max:1,st:.01},{k:'grainAmt',l:'Print grain',t:'r',min:0,max:1,st:.01},{k:'rough',l:'Ragged edges',t:'r',min:0,max:1.5,st:.01},{k:'overlap',l:'Overlap darkening',t:'r',min:0,max:1,st:.01},{k:'wash',l:'Light wash patches',t:'r',min:0,max:1.5,st:.01},
     {k:'stem',l:'Stem colour (sculpted)',t:'c',sw:['#8f86a3','#6e6680','#8a8f76','#5a4e44','#b0a8bf']},{k:'leaf',l:'Leaf colour (sculpted)',t:'c',sw:['#9aa596','#8c9a86','#6d8a64','#a3b39b','#9a8fb0']}],
-  start(ctx,c){ c.d.next=ctx.P.size*2+c.rng()*10; c.d.side=1; c.d.fnext=8+c.rng()*20; c.d.vine=null; },
-  seg(ctx,c,i){ if(ctx.P.style==='sculpted') return flowersSculpted(ctx,c,i); return flowersPrint(ctx,c,i); }});
+  start(ctx,c){ c.d.next=ctx.P.size*2+c.rng()*10; c.d.side=1; c.d.fnext=8+c.rng()*20; c.d.vine=null; c.d.q=c.final?null:[]; c.d.qi=0; },
+  seg(ctx,c,i){ if(ctx.P.style==='sculpted') return flowersSculpted(ctx,c,i); return flowersPrint(ctx,c,i); },
+  flush(ctx,c){ flDrain(c,7); }});
 
 // ---------- outline-family helpers (signed-distance brushes) ----------
 const mkInk=A=>Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:[0,0,0],cov:1},A&&A.eid!=null?{eid:A.eid,beh:A.beh}:{});
@@ -1251,14 +1256,14 @@ function eyeCarve(S,x,y,a,ea,eb){ const ca=Math.cos(a), sa=Math.sin(a);
 function mixReach(P){ const R=P.size*0.5; return Math.max(P.gap+P.lineW+P.rough*R*0.15+1, P.wash>0?P.washW*R+1:0); }
 function inkBloom(ctx,c,p,Rb){ const rng=c.rng, n=2+Math.floor(rng()*4), sp=[];
   for(let k=0;k<n;k++) sp.push([rng()*6.2832,0.25+0.6*rng(),0.07+0.12*rng()]);
-  sdfStamp(ctx.S,p.x,p.y,Rb*2.3,blobFn(Rb,rng()*40,1,sp),{reach:c.d.o.reach,u:p.u,tint:1,tsoft:Rb*0.6}); }
+  const fn=blobFn(Rb,rng()*40,1,sp), o={reach:c.d.o.reach,u:p.u,tint:1,tsoft:Rb*0.6}; flQ(c,()=>sdfStamp(ctx.S,p.x,p.y,Rb*2.3,fn,o)); }
 function inkCloud(ctx,c,p,Rc){ const P=ctx.P, S=ctx.S, rng=c.rng, sd=rng()*60, c1=hex2rgb(P.bloomColor), c2=hex2rgb(P.washColor2), t=rng(), col=[0,1,2].map(k=>c1[k]+(c2[k]-c1[k])*t), al=0.6+0.35*rng();
   const o=Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:col,covf:(qq,x,y)=>{ const e=qq*1.25+0.55*nz(x*1.6+sd,y*1.6)+0.18*nz(x*6,y*6+sd)-0.1; return al*sstep(1,0.6,e)*sstep(1,0.9,qq)*(0.6+0.4*(hash2(Math.floor(x*2),Math.floor(y*2))>0.35?1:0.3)); }},S.anim?AT(ctx,c.B(p.u)+0.06,3):NOANIM);
-  sphere(S,p.x+(rng()-0.5)*Rc*0.6,p.y+(rng()-0.5)*Rc*0.6,Rc*1.3,0,o); }
+  const x=p.x+(rng()-0.5)*Rc*0.6, y=p.y+(rng()-0.5)*Rc*0.6; flQ(c,()=>sphere(S,x,y,Rc*1.3,0,o)); }
 function inkCircle(ctx,c,p,ang){ const P=ctx.P, R=P.size*0.5, rng=c.rng, rad=R*(2.2+4.5*rng())*P.circleSize, side=rng()<0.5?1:-1, off=rad*(0.3+0.75*rng()),
     cx=p.x-Math.sin(ang)*side*off, cy=p.y+Math.cos(ang)*side*off, spiral=rng()<P.spirals, turns=spiral?1.3+0.9*rng():0.85+0.3*rng(), a0=Math.atan2(p.y-cy,p.x-cx), dn=rng()<0.5?1:-1, w=R*(0.2+0.35*rng()), N=Math.ceil(turns*40), sd=rng()*30, pts=[];
   for(let k=0;k<=N;k++){ const t=k/N, a=a0+dn*t*turns*6.2832, rr=rad*(spiral?1-0.8*t:1)*(1+0.1*nz(Math.cos(a)*1.5+sd,Math.sin(a)*1.5)); pts.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,r:Math.max(0.5,w*(0.6+0.7*Math.sin(Math.PI*Math.min(1,t*1.1)))),t}); }
-  sdfPath(ctx.S,pts,p.u,rad*2.5,c.d.o); }
+  const u0=p.u; flQ(c,()=>sdfPath(ctx.S,pts,u0,rad*2.5,c.d.o)); }
 function inkBeads(ctx,c,j,dir){ const P=ctx.P, S=ctx.S, R=P.size*0.5, rng=c.rng, p=c.pts[j], ang=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI, L=R*(4+6*rng()), dc=hex2rgb(P.dotColor);
   const pts=curlPath(p.x,p.y,ang,L,rng()<0.5?1:-1,0.35,R*0.22,R*0.12,10), A=S.anim?AT(ctx,c.B(p.u)+0.04,3):NOANIM;
   const line=Object.assign({mode:3,mat:M.INK,mult:0,iid:++INKID,c:dc},A); for(let k=1;k<pts.length;k++) rope(S,{x:pts[k-1].x,y:pts[k-1].y,r:pts[k-1].r,u:0,base:0},{x:pts[k].x,y:pts[k].y,r:pts[k].r,u:0,base:0},line);
@@ -1274,13 +1279,13 @@ defBrush({polish:0,id:'mixink',name:'Mixed-Media Ink',desc:'Embossed metallic in
     {k:'blooms',l:'Ink blooms',t:'r',min:0,max:1.5,st:.01},{k:'bloomColor',l:'Bloom colour',t:'c',sw:['#1c2747','#3b2a4f','#5b3f6b','#0f1a1f']},{k:'bloomSize',l:'Bloom size',t:'r',min:0.3,max:3,st:.01},{k:'clouds',l:'Ink clouds',t:'r',min:0,max:1,st:.01},
     {k:'wash',l:'Watercolour wash',t:'r',min:0,max:1,st:.01},{k:'washColor',l:'Wash colour',t:'c',sw:['#93ab9f','#b7c7cf','#c9b9a3','#9fc2b8']},{k:'washColor2',l:'Second wash colour',t:'c',sw:['#8c5a86','#7d8fa6','#c29aa8','#8aa38f']},{k:'washW',l:'Wash spread',t:'r',min:0.5,max:5,st:.05},
     {k:'dots',l:'Beads and dots',t:'r',min:0,max:1.5,st:.01},{k:'dotColor',l:'Bead colour',t:'c',sw:['#f0249a','#ff45cf','#1c2747','#2fae96']}],
-  start(ctx,c){ sdfBegin(ctx.S); c.d.o={mode:6,reach:mixReach(ctx.P)}; c.d.an=AB(ctx,c,3); c.d.nb=ctx.P.size*(1+c.rng()*4); c.d.nc=ctx.P.size*(0.5+c.rng()*2); },
+  start(ctx,c){ sdfBegin(ctx.S); c.d.o={mode:6,reach:mixReach(ctx.P)}; c.d.an=AB(ctx,c,3); c.d.nb=ctx.P.size*(1+c.rng()*4); c.d.nc=ctx.P.size*(0.5+c.rng()*2); c.d.q=c.final?null:[]; c.d.qi=0; },
   seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, rng=c.rng; ropeSeg(ctx,c,i,c.d.o,false,1); const p=c.pts[i];
     if(P.blooms>0&&p.u>=c.d.nb){ c.d.nb=p.u+R*(12+26*rng())/P.blooms; if(rng()<0.7){ const Rb=Math.max(p.r,R*0.6)*P.bloomSize*(0.8+0.8*rng()); if(P.clouds>0&&rng()<P.clouds) inkCloud(ctx,c,p,Rb*(2+2*rng())); inkBloom(ctx,c,p,Rb); } }
     if(P.circles>0&&p.u>=c.d.nc){ c.d.nc=p.u+R*(8+24*rng())/P.circles; if(rng()<0.8) inkCircle(ctx,c,p,tanAt(c,i)); }
     if(c.final&&i===c.pts.length-1&&c.pts.length>3){ if(P.blooms>0&&rng()<0.5*P.blooms) inkBloom(ctx,c,p,R*P.bloomSize*(1+0.6*rng()));
       if(P.dots>0){ if(rng()<0.55*P.dots) inkBeads(ctx,c,c.pts.length-1,1); if(rng()<0.3*P.dots) inkBeads(ctx,c,0,-1); } } },
-  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5;
+  flush(ctx,c){ flDrain(c,6); const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5;
     const fc=cOf(P), bc=hex2rgb(P.bloomColor), w1=hex2rgb(P.washColor), w2=hex2rgb(P.washColor2), hi=[150,226,205], sv=[206,214,208], dk=[14,18,24];
     const A=c.d.an||NOANIM, oW=mkInk(A), oF=mkInk(A), sd0=(ctx.st.seed%89)*1.7, ww=Math.max(0.5,P.washW*R), col=[0,0,0], wc=[0,0,0];
     mergeFlush(ctx,c,{line:hex2rgb(P.line),lw:P.lineW,pos:'out',gap:P.gap,claim:P.gap,merge:P.merge!==false,
@@ -1567,17 +1572,35 @@ defBrush({polish:0,id:'mline',name:'Merged Outline',desc:'Draw thick wobbly stro
       wob:P.wobble>0?((x,y)=>P.wobble*q*Math.min(R*0.12,1.6)*nz((x+.5)/q*0.7+sd0,(y+.5)/q*0.7)):null,
       fill:P.fill==='paper'?((i,x,y,sp,fa,bt)=>inkPx(S,i,oK,pc,fa,x,y,bt)):null}); }});
 
+// Same result as sdfStamp with a fn that is the distance to a chain of tapered segments, but each segment only visits the
+// pixels near it (instead of every pixel in the square measuring every segment). seg: [ax,ay,dx,dy,L2,rA,rB] relative to cx,cy.
+function sdfStampSegs(S,cx,cy,Rmax,seg,o){ const q=S.q,W=S.w,Hh=S.h, reach=o.reach||0, RR=(Rmax+reach)*q+1.5;
+  const x0=Math.max(0,Math.floor(cx*q-RR)),x1=Math.min(W-1,Math.ceil(cx*q+RR)),y0=Math.max(0,Math.floor(cy*q-RR)),y1=Math.min(Hh-1,Math.ceil(cy*q+RR)); if(x0>x1||y0>y1) return;
+  const bw=x1-x0+1, bh=y1-y0+1, buf=sdfBuf(bw*bh);
+  for(const g of seg){ const m=Math.max(g[5],g[6])+reach+2/q, ex=g[0]+g[2], ey=g[1]+g[3];
+    const sx0=Math.max(x0,Math.floor((cx+Math.min(g[0],ex)-m)*q)), sx1=Math.min(x1,Math.ceil((cx+Math.max(g[0],ex)+m)*q)), sy0=Math.max(y0,Math.floor((cy+Math.min(g[1],ey)-m)*q)), sy1=Math.min(y1,Math.ceil((cy+Math.max(g[1],ey)+m)*q));
+    for(let y=sy0;y<=sy1;y++){ const py=(y+.5)/q-cy; for(let x=sx0;x<=sx1;x++){ const px=(x+.5)/q-cx; let t=((px-g[0])*g[2]+(py-g[1])*g[3])/g[4]; t=t<0?0:t>1?1:t;
+      const d=Math.hypot(px-g[0]-g[2]*t,py-g[1]-g[3]*t)-(g[5]+(g[6]-g[5])*t), k=(y-y0)*bw+(x-x0); if(d<buf[k]) buf[k]=d; } } }
+  sdfApply(S,x0,y0,x1,y1,buf,o); }
+let SDFB=new Float64Array(0); function sdfBuf(n){ if(SDFB.length<n) SDFB=new Float64Array(n*1.5|0); SDFB.fill(1e9,0,n); return SDFB; }
+// write a stamp's distances into the field exactly as sdfStamp does (row by row, same smooth union)
+function sdfApply(S,x0,y0,x1,y1,buf,o){ const W=S.w, reach=o.reach||0, bw=x1-x0+1, G=S.G;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){ let s=buf[(y-y0)*bw+(x-x0)]; if(s>=1e9) s=1e9; if(s>=reach) continue; const i=y*W+x;
+    if(o.sk&&G[i]<1e8){ const h=Math.max(o.sk-Math.abs(G[i]-s),0)/o.sk; s=Math.min(G[i],s)-h*h*o.sk*0.25; }
+    if(s<G[i]){ if(G[i]>=1e8) S.GA.push(i); G[i]=s; S.GU[i]=o.u||0; S.GS[i]=0; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } }
+    if(o.tint&&s<0.5){ const tv=o.tint*clamp(0.5-s/(o.tsoft||0.6),0,1); if(tv>S.GT[i]){ S.GT[i]=tv; if(!S.GD[i]){ S.GD[i]=1; S.GL.push(i); } } } }
+  S.mark(x0,y0,x1,y1); }
 // 31 Gothic Filigree — smooth broad-pen ivory ribbons mixed with bony liquid-chrome branches: long spines webbed into the branch, lens holes, one-sided metal shading
 function fgPoly(S,pts,u,du,sk,reach){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,mr=0; for(const q of pts){ x0=Math.min(x0,q.x); y0=Math.min(y0,q.y); x1=Math.max(x1,q.x); y1=Math.max(y1,q.y); mr=Math.max(mr,q.r); }
   const cx=(x0+x1)/2, cy=(y0+y1)/2, ext=Math.hypot(x1-x0,y1-y0)/2+mr+sk, seg=[];
   for(let k=1;k<pts.length;k++){ const A=pts[k-1], B=pts[k], dx=B.x-A.x, dy=B.y-A.y; seg.push([A.x-cx,A.y-cy,dx,dy,dx*dx+dy*dy||1e-6,A.r,B.r]); }
-  sdfStamp(S,cx,cy,ext,(px,py)=>{ let m=1e9; for(const g of seg){ let t=((px-g[0])*g[2]+(py-g[1])*g[3])/g[4]; t=t<0?0:t>1?1:t; const d=Math.hypot(px-g[0]-g[2]*t,py-g[1]-g[3]*t)-(g[5]+(g[6]-g[5])*t); if(d<m) m=d; } return m; },{reach:reach,u,sk}); }
+  sdfStampSegs(S,cx,cy,ext,seg,{reach:reach,u,sk}); }
 function fgThorn(ctx,c,p,ang,side,len,w,u,rb,tip){ const P=ctx.P, R=P.size*0.5, rng=c.rng, back=rng()<0.3, a=back?ang+Math.PI-side*(0.35+0.45*rng()):ang+side*(0.35+0.55*rng());
   const pts=curlPath(p.x,p.y,a,len,back?side:-side,0.1+0.25*rng(),1,1,12);
   for(const q of pts) q.r=Math.max(0.3,w*Math.pow(1-q.t,0.95));
   // the whole spine is one shape (distance to its tapered polyline), smooth-blended into the branch so its base flares into a web
   const sk=R*(0.5+1.0*P.web)*(tip?0.2:1), cx=p.x, cy=p.y, seg=[]; for(let k=1;k<pts.length;k++){ const A=pts[k-1], B=pts[k], dx=B.x-A.x, dy=B.y-A.y; seg.push([A.x-cx,A.y-cy,dx,dy,dx*dx+dy*dy||1e-6,A.r,B.r]); }
-  sdfStamp(ctx.S,cx,cy,len+w+sk,(px,py)=>{ let m=1e9; for(const g of seg){ let t=((px-g[0])*g[2]+(py-g[1])*g[3])/g[4]; t=t<0?0:t>1?1:t; const d=Math.hypot(px-g[0]-g[2]*t,py-g[1]-g[3]*t)-(g[5]+(g[6]-g[5])*t); if(d<m) m=d; } return m; },{reach:sk*0.6+1.5,u,sk});
+  sdfStampSegs(ctx.S,cx,cy,len+w+sk,seg,{reach:sk*0.6+1.5,u,sk});
   // lens hole in the web, on the bisector between the spine and the branch
   if(!tip&&rng()<P.holes){ const S=ctx.S, f=back?ang+Math.PI:ang, half=Math.abs(Math.atan2(Math.sin(a-f),Math.cos(a-f)))/2, bis=Math.atan2(Math.sin(a)+Math.sin(f),Math.cos(a)+Math.cos(f)), d=(rb*0.9+sk*0.35)/Math.max(0.35,Math.sin(half));
     const hx=p.x+Math.cos(bis)*d, hy=p.y+Math.sin(bis)*d, gi=Math.floor(hy*S.q)*S.w+Math.floor(hx*S.q);
@@ -1852,7 +1875,7 @@ defBrush({polish:0,id:'shards',name:'Paper Shards',desc:'Straight-cut translucen
         for(let j=0;j<3;j++) col[j]=clamp(base[j]*k,0,255);
         let b; if(!an) b=0; else { const b0=bt(u0)+(kind==='grey'?0.02:0)/sp, dur=clamp(0.035*L/(R*12),0.02,0.1)/sp, slant=((xd-ax)*nx+(yd-ay)*ny)/Math.max(1,W)*dur*0.18;
           b= mode==='drop'||mode==='bounce'?b0+(kind==='grey'?0:0.004*rng0): mode==='slice'?b0+t*dur+slant: (pc==null?bt(u0+(u1-u0)*t):b0+Math.abs(t-pc)*dur*1.6)+slant; }
-        inkPx(S,i,o,col,cov*op,x,y,Math.max(0,b)); }); };
+        inkPx(S,i,o,col,cov*op,x,y,Math.max(0,b)); }); if(an&&mode==='bounce'&&S.bnc){ (S.bnc.births||(S.bnc.births=new Set())).add(Math.fround(Math.max(0,bt(u0)+(kind==='grey'?0.02:0)/sp+(kind==='grey'?0:0.004*rng0)))); } };
     // the stroke itself, cut into a few straight pieces
     let V=c.pts.map(p=>({x:p.x,y:p.y,u:p.u,r:p.r}));
     if(V.length>2){ V=glSimplify(V,R*(0.4+6*P.straight),Math.PI/4,0); }
@@ -1880,13 +1903,27 @@ const qcur=(a,c,b,N)=>{ const o=[]; for(let k=0;k<=N;k++){ const t=k/N, s=1-t; o
 function sgClaw(S,p,ang,ba,L,bw,hook,u,sk){ const tx=Math.cos(ang), ty=Math.sin(ang), A={x:p.x-tx*bw,y:p.y-ty*bw}, B={x:p.x+tx*bw*0.35,y:p.y+ty*bw*0.35}, T={x:p.x+Math.cos(ba)*L,y:p.y+Math.sin(ba)*L};
   const nx=-Math.sin(ba), ny=Math.cos(ba), h=hook*L, c1={x:(A.x+T.x)/2+nx*h,y:(A.y+T.y)/2+ny*h}, c2={x:(B.x+T.x)/2+nx*h*0.8,y:(B.y+T.y)/2+ny*h*0.8};
   const V=qcur(A,c1,T,14).concat(qcur(T,c2,B,14).slice(1)); const cx=p.x, cy=p.y, W=V.map(q=>({x:q.x-cx,y:q.y-cy}));
-  sdfStamp(S,cx,cy,L+bw+sk,polySDF(W),{reach:sk*0.5+1.5,u,sk}); return {A,B,T,V}; }
+  sdfStampPoly(S,cx,cy,L+bw+sk,W,{reach:sk*0.5+1.5,u,sk}); return {A,B,T,V}; }
+// Same result as sdfStamp(...,polySDF(V),o), but each edge only visits pixels near it and inside/outside comes from one
+// crossing list per row (identical comparisons to polySDF), so a claw costs its outline, not its bounding square x edge count
+function sdfStampPoly(S,cx,cy,Rmax,V,o){ const q=S.q,W=S.w,Hh=S.h, reach=o.reach||0, RR=(Rmax+reach)*q+1.5, n=V.length;
+  const x0=Math.max(0,Math.floor(cx*q-RR)),x1=Math.min(W-1,Math.ceil(cx*q+RR)),y0=Math.max(0,Math.floor(cy*q-RR)),y1=Math.min(Hh-1,Math.ceil(cy*q+RR)); if(x0>x1||y0>y1) return;
+  const bw=x1-x0+1, bh=y1-y0+1, d2=sdfBuf(bw*bh); let vx0=1e9,vx1=-1e9,vy0=1e9,vy1=-1e9; for(const v of V){ vx0=Math.min(vx0,v.x); vx1=Math.max(vx1,v.x); vy0=Math.min(vy0,v.y); vy1=Math.max(vy1,v.y); }
+  const m=reach+Math.min(vx1-vx0,vy1-vy0)*0.5+2/q;   // farther than this from every edge: outside beyond reach, and never inside
+  for(let a=0,b=n-1;a<n;b=a++){ const A=V[b], B=V[a], ex=B.x-A.x, ey=B.y-A.y, L2=ex*ex+ey*ey||1e-9;
+    const sx0=Math.max(x0,Math.floor((cx+Math.min(A.x,B.x)-m)*q)), sx1=Math.min(x1,Math.ceil((cx+Math.max(A.x,B.x)+m)*q)), sy0=Math.max(y0,Math.floor((cy+Math.min(A.y,B.y)-m)*q)), sy1=Math.min(y1,Math.ceil((cy+Math.max(A.y,B.y)+m)*q));
+    for(let y=sy0;y<=sy1;y++){ const py=(y+.5)/q-cy; for(let x=sx0;x<=sx1;x++){ const px=(x+.5)/q-cx, wx=px-A.x, wy=py-A.y, t=clamp((wx*ex+wy*ey)/L2,0,1), dx=wx-ex*t, dy=wy-ey*t, dd=dx*dx+dy*dy, k=(y-y0)*bw+(x-x0); if(dd<d2[k]) d2[k]=dd; } } }
+  const xs=[];
+  for(let y=y0;y<=y1;y++){ const py=(y+.5)/q-cy; xs.length=0;
+    for(let a=0,b=n-1;a<n;b=a++){ const A=V[b], B=V[a]; if((A.y>py)!==(B.y>py)){ const ex=B.x-A.x, ey=B.y-A.y; xs.push(A.x+(py-A.y)*ex/ey); } }
+    for(let x=x0;x<=x1;x++){ const k=(y-y0)*bw+(x-x0), dd=d2[k]; if(dd>=1e9){ d2[k]=1e9; continue; } const px=(x+.5)/q-cx; let ins=false; for(const xc of xs) if(px<xc) ins=!ins; d2[k]=ins?-Math.sqrt(dd):Math.sqrt(dd); } }
+  sdfApply(S,x0,y0,x1,y1,d2,o); }
 defBrush({polish:0,id:'sigil',name:'Cyber Sigil',desc:'Tribal-tech logo strokes: smooth cream scimitar blades with needle points and curved claw barbs, set among thin red outlined slivers with sawtooth edges, outlined arrowheads and little diamonds.',
-  defaults:{size:22,color:'#ddd8cf',line:'#e2453a',barbs:1.2,barbLen:1,hook:0.5,curveW:0.35,outline:0.9,trace:1,echoes:0.35,gap:1,teeth:0.6,shapes:0.2,arrows:0.3,sparks:0.4,lineW:0.17,redOnly:0,pressure:0.15,taperIn:0,taperOut:0,wvar:0,smooth:0.85,clean:0.8},
+  defaults:{size:22,color:'#ddd8cf',line:'#e2453a',barbs:1.2,barbLen:1,hook:0.5,curveW:0.35,outline:0.9,trace:1,eFlip:'h',eRot:0,eScale:1,eX:0,eY:0,eJit:1,echoes:0.35,gap:1,teeth:0.6,shapes:0.2,arrows:0.3,sparks:0.4,lineW:0.17,redOnly:0,pressure:0.15,taperIn:0,taperOut:0,wvar:0,smooth:0.85,clean:0.8},
   scene:{bg:'#060606',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.02},
   ui:[{k:'color',l:'Blade',t:'c',sw:['#ddd8cf','#f0ece4','#c9c3b8','#e2453a','#111111']},{k:'line',l:'Red lines',t:'c',sw:['#e2453a','#ff3b30','#ddd8cf','#47b8ff','#111111']},
     {k:'curveW',l:'Blade belly (where it is widest)',t:'r',min:0.1,max:0.6,st:.01},{k:'barbs',l:'Claw barbs',t:'r',min:0,max:2,st:.01},{k:'barbLen',l:'Barb length',t:'r',min:0.3,max:2.5,st:.01},{k:'hook',l:'Barb hook',t:'r',min:0,max:1.2,st:.01},
-    {k:'outline',l:'Red linework',t:'r',min:0,max:1,st:.01},{k:'trace',l:'Outline echoes of your stroke',t:'r',min:0,max:3,st:.01},{k:'echoes',l:'Outlined slivers',t:'r',min:0,max:3,st:.01},{k:'gap',l:'Sliver distance',t:'r',min:0,max:2.5,st:.01},{k:'teeth',l:'Sawtooth edges',t:'r',min:0,max:1.5,st:.01},
+    {k:'outline',l:'Red linework',t:'r',min:0,max:1,st:.01},{k:'trace',l:'Outline echoes of your stroke',t:'r',min:0,max:3,st:.01},{k:'eFlip',l:'Echo flip',t:'s',o:[['h','Mirror left–right'],['v','Mirror up–down'],['both','Both (turned 180°)'],['none','No flip']]},{k:'eRot',l:'Echo rotation',t:'r',min:-180,max:180,st:1},{k:'eScale',l:'Echo size',t:'r',min:0.4,max:2.5,st:.01},{k:'eX',l:'Echo shift across',t:'r',min:-20,max:20,st:.1},{k:'eY',l:'Echo shift down',t:'r',min:-20,max:20,st:.1},{k:'eJit',l:'Echo variation (0 = exact)',t:'r',min:0,max:1.5,st:.01},{k:'echoes',l:'Outlined slivers',t:'r',min:0,max:3,st:.01},{k:'gap',l:'Sliver distance',t:'r',min:0,max:2.5,st:.01},{k:'teeth',l:'Sawtooth edges',t:'r',min:0,max:1.5,st:.01},
     {k:'shapes',l:'Outline around the blade',t:'r',min:0,max:2,st:.01},{k:'arrows',l:'Outlined arrowheads',t:'r',min:0,max:1.5,st:.01},{k:'sparks',l:'Diamonds and triangles',t:'r',min:0,max:1.5,st:.01},{k:'lineW',l:'Line weight',t:'r',min:0.04,max:0.4,st:.01},{k:'redOnly',l:'Outline only (no blade)',t:'r',min:0,max:1,st:1}],
   start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.an=AB(ctx,c,3); c.d.o={mode:6,reach:1.5}; c.d.nb=R*(4+4*c.rng()); c.d.side=c.rng()<0.5?1:-1; c.d.barbs=[]; },
   // the blade's half-width at arc length u: rises smoothly to its belly, then a long even taper into a needle tip; only a touch of pressure
@@ -1913,12 +1950,19 @@ defBrush({polish:0,id:'sigil',name:'Cyber Sigil',desc:'Tribal-tech logo strokes:
       for(const i of GA){ if(G[i]>0) continue; const x=i%Wd, y=(i-x)/Wd; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
       if(x1>x0){ const cap=R*4, gAt=(xd,yd)=>{ const fx=xd*q-0.5, fy=yd*q-0.5, ix=Math.floor(fx), iy=Math.floor(fy); if(ix<0||iy<0||ix>=Wd-1||iy>=Hh-1) return cap; const tx=fx-ix, ty=fy-iy, k=iy*Wd+ix, g=j=>Math.min(cap,G[j]);
           return (g(k)*(1-tx)+g(k+1)*tx)*(1-ty)+(g(k+Wd)*(1-tx)+g(k+Wd+1)*tx)*ty; }, uAt=(xd,yd)=>{ const ix=clamp(Math.round(xd*q-0.5),0,Wd-1), iy=clamp(Math.round(yd*q-0.5),0,Hh-1); return GU[iy*Wd+ix]; };
+        const band=[], bthr=lw*0.5+3/q; for(const i of GA) if(Math.abs(G[i])<bthr) band.push(i);
         const cx=(x0+x1+1)/2/q, cy=(y0+y1+1)/2/q, hw=(x1-x0+1)/2/q, hh=(y1-y0+1)/2/q, nT=Math.max(1,Math.round(P.trace*(1.5+rng()*1.5)));
-        for(let m=0;m<nT;m++){ const th=(rng()-0.5)*0.4, sc=1.02+0.2*rng(), dd=R*(1.8+3.5*rng())*P.gap, da=rng()*6.283, dx=Math.cos(da)*dd, dy=Math.sin(da)*dd*0.7, g=0;
+        const fl=P.eFlip||'h', mx=(fl==='h'||fl==='both')?-1:1, my=(fl==='v'||fl==='both')?-1:1, jit=P.eJit==null?1:P.eJit, rot0=(P.eRot||0)*Math.PI/180, sc0=P.eScale||1;
+        for(let m=0;m<nT;m++){ // each echo: your flip, turn, size and shift, plus a little hand-drawn variation (Variation slider)
+          const th=rot0+jit*(rng()-0.5)*0.4, sc=sc0*(1+jit*(0.02+0.2*rng())), dd=jit*R*(1.8+3.5*rng())*P.gap, da=rng()*6.283, dx=(P.eX||0)*R+Math.cos(da)*dd, dy=(P.eY||0)*R+Math.sin(da)*dd*0.7, g=0;
           const keep=0.5+0.45*rng(), ph=rng()*50, ct=Math.cos(th), st=Math.sin(th), ext=Math.hypot(hw,hh)*sc+R*2, X0=Math.max(0,Math.floor((cx+dx-ext)*q)), X1=Math.min(Wd-1,Math.ceil((cx+dx+ext)*q)), Y0=Math.max(0,Math.floor((cy+dy-ext)*q)), Y1=Math.min(Hh-1,Math.ceil((cy+dy+ext)*q));
-          for(let y=Y0;y<=Y1;y++) for(let x=X0;x<=X1;x++){ const ox=(x+.5)/q-cx-dx, oy=(y+.5)/q-cy-dy, sx=cx+(ox*ct+oy*st)/sc, sy=cy+(-ox*st+oy*ct)/sc, v=gAt(sx,sy);
+          // only 16-px tiles that the traced outline can reach are visited (forward-map the outline band; the per-pixel test is unchanged)
+          const TS=16, ntx=((X1-X0)>>4)+1, nty=((Y1-Y0)>>4)+1, tmark=new Uint8Array(ntx*nty);
+          for(const sb of band){ const bx=(sb%Wd+.5)/q-cx, by=((sb/Wd|0)+.5)/q-cy, fx=mx*bx, fy=my*by, X=cx+dx+sc*(fx*ct-fy*st), Y=cy+dy+sc*(fx*st+fy*ct), tx=((X*q-X0)>>4), ty=((Y*q-Y0)>>4);
+            for(let j=ty-1;j<=ty+1;j++) for(let i2=tx-1;i2<=tx+1;i2++) if(i2>=0&&j>=0&&i2<ntx&&j<nty) tmark[j*ntx+i2]=1; }
+          for(let y=Y0;y<=Y1;y++){ const trow=((y-Y0)>>4)*ntx; for(let x=X0;x<=X1;x++){ if(!tmark[trow+((x-X0)>>4)]){ x=X0+(((x-X0)>>4)+1)*TS-1; continue; } const ox=(x+.5)/q-cx-dx, oy=(y+.5)/q-cy-dy, sx=cx+mx*(ox*ct+oy*st)/sc, sy=cy+my*(-ox*st+oy*ct)/sc, v=gAt(sx,sy);
             const a=clamp((lw*0.5-Math.abs(v-g))*q+0.5,0,1); if(a<=0.004) continue; const u=uAt(sx,sy); if(nz(u*0.012+ph,m*3.7)>keep*1.4-0.7) continue;
-            inkPx(S,y*Wd+x,o,red,a,x,y,bt(u)); }
+            inkPx(S,y*Wd+x,o,red,a,x,y,bt(u)); } }
           S.mark(X0,Y0,X1,Y1); } } }
     // 1) outlined slivers riding beside the blade: long narrow pointed shapes with straight runs, crisp corners and the odd step jog
     const nE=Math.round(P.echoes*P.outline*(1+tot/(R*35))*(0.7+0.6*rng()));
@@ -2249,7 +2293,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uH; uniform sampler2D uHu; uniform sampler2D uB; uniform ivec2 uSize; uniform int uAnim;
 uniform float uP; uniform float uWB; uniform float uWP; uniform float uBulge; uniform float uSink; uniform int uCB; uniform int uCP;
 uniform sampler2D uT; uniform sampler2D uTu; uniform int uReveal;
-uniform int uBOn; uniform float uBH; uniform float uBDur; uniform ivec2 uBDir; // bouncing pieces (Paper Shards): drop height in px, flight time, direction they fall along
+uniform int uBOn; uniform float uBH; uniform float uBDur; uniform ivec2 uBDir; uniform int uBN; uniform float uBK[64]; // bouncing pieces (Paper Shards): drop height in px, flight time, direction they fall along
 out vec4 o;
 float rh(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
 float rn(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y); }
@@ -2316,7 +2360,9 @@ void main(){
   // (every pixel of a piece shares one birth, so its whole shape sits at the same offset); the latest-born match is on top
   int bOff=0, bLay=-1;
   if(uBOn==1){ float best=-1e9;
-    for(int k=0;k<=600;k++){ if(float(k)>uBH+0.5) break; ivec2 q=p+uBDir*k; if(q.x<0||q.y<0||q.x>=uSize.x||q.y>=uSize.y) break;
+    // uBN>0: only the drop distances pieces are at this frame (worked out on the CPU, ascending); otherwise every distance
+    int nk=uBN>0?uBN:int(uBH+0.5)+1;
+    for(int j=0;j<=600;j++){ if(j>=nk) break; int k=uBN>0?int(uBK[min(j,63)]+0.5):j; if(float(k)>uBH+0.5) break; ivec2 q=p+uBDir*k; if(q.x<0||q.y<0||q.x>=uSize.x||q.y>=uSize.y) break;
       vec2 Bq=texelFetch(uB,q,0).rg;
       for(int l=0;l<2;l++){ float e=l==0?Bq.x:Bq.y; if(!isBnc(e)) continue; float b=e-32., tau=(uP-b)/uBDur; if(tau<0.) continue;
         float hh=uBH*(1.-bounceE(min(tau,1.))); if(abs(hh-float(k))<=0.5&&b>best){ best=b; bOff=k; bLay=l; } } }
@@ -2417,7 +2463,7 @@ class Renderer{
     const gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,premultipliedAlpha:false,alpha:true,antialias:false});
     if(!gl) throw new Error('WebGL2 not available');
     this.gl=gl;
-    const mk=(fs)=>{ const p=gl.createProgram(); for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){ const s=gl.createShader(t); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p,s);} gl.bindAttribLocation(p,0,'p'); gl.linkProgram(p); if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u={}; const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS); for(let i=0;i<n;i++){ const a=gl.getActiveUniform(p,i); u[a.name]=gl.getUniformLocation(p,a.name);} return {p,u}; };
+    const mk=(fs)=>{ const p=gl.createProgram(); for(const [t,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,fs]]){ const s=gl.createShader(t); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p,s);} gl.bindAttribLocation(p,0,'p'); gl.linkProgram(p); if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u={}; const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS); for(let i=0;i<n;i++){ const a=gl.getActiveUniform(p,i); u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name);} return {p,u}; };
     this.pD=mk(FS_DISP); this.pS=mk(FS_SHADE); this.pP=mk(FS_POST);
     this.fext=gl.getExtension('EXT_color_buffer_float'); if(!this.fext) this.hext=gl.getExtension('EXT_color_buffer_half_float');
     const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -2466,7 +2512,11 @@ class Renderer{
     tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uTu) tx(u,4,this.tTu,'uTu'); if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
     gl.uniform2i(u.uSize,S.w,S.h); gl.uniform1i(u.uAnim,A?1:0);
     const BN=S.bnc, bOn=!!(A&&BN&&A.p>=BN.min-1e-4&&A.p<=BN.max+BN.dur), bd=BN?BN.dir:[0,1];
-    if(u.uBOn){ gl.uniform1i(u.uBOn,bOn?1:0); gl.uniform1f(u.uBH,BN?BN.h:0); gl.uniform1f(u.uBDur,BN?BN.dur:1); gl.uniform2i(u.uBDir,bd[0],bd[1]); }
+    if(u.uBOn){ gl.uniform1i(u.uBOn,bOn?1:0); gl.uniform1f(u.uBH,BN?BN.h:0); gl.uniform1f(u.uBDur,BN?BN.dur:1); gl.uniform2i(u.uBDir,bd[0],bd[1]);
+      let nk=0; if(bOn&&BN.births){ const ks=new Set([0]), eb=t=>{ const n=7.5625,d=2.75; if(t<1/d) return n*t*t; if(t<2/d){ t-=1.5/d; return n*t*t+0.75; } if(t<2.5/d){ t-=2.25/d; return n*t*t+0.9375; } t-=2.625/d; return n*t*t+0.984375; };
+          for(const b of BN.births){ const tau=(A.p-b)/BN.dur; if(tau<0||tau>=1) continue; const h=BN.h*(1-eb(tau)), f=Math.floor(h); ks.add(f); ks.add(f+1); if(f>0) ks.add(f-1); }
+          if(ks.size<=64){ const a=[...ks].sort((x,y)=>x-y), F=new Float32Array(64); a.forEach((v,i)=>F[i]=v); gl.uniform1fv(u.uBK,F); nk=a.length; } }
+      gl.uniform1i(u.uBN,nk); }
     if(A){ gl.uniform1f(u.uP,A.p); gl.uniform1f(u.uWB,A.wB); gl.uniform1f(u.uWP,A.wP); gl.uniform1f(u.uBulge,A.bulge); gl.uniform1f(u.uSink,A.sink); gl.uniform1i(u.uCB,A.cB); gl.uniform1i(u.uCP,A.cP); }
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbD); gl.viewport(0,0,S.w,S.h); gl.drawArrays(gl.TRIANGLES,0,3);
     const bind=(pr)=>{ gl.useProgram(pr.p); const u=pr.u;
@@ -2816,7 +2866,7 @@ const SCENE_RESET=['bg','bgType','shadowStr','shadowLen','shadowSoft','refl','sh
 const GLOBAL0={size:1,pool:0,thin:0,wvar:0,taper:0,pressure:1,wobble:0,bubbles:0,sink:0};
 let doc={global:Object.assign({},GLOBAL0),aspect:'4:3',strokes:[],scene:Object.assign({},SCENE0),nextId:1,anim:Object.assign({},ANIM0)};
 let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true,refOn:true,refOp:0.35};
-const BRUSH_VER=34; // bump when brush defaults change so saved brush settings don't hide the new look
+const BRUSH_VER=35; // bump when brush defaults change so saved brush settings don't hide the new look
 let S, R, bgImg=null, undoS=[], redoS=[];
 const sc=()=>doc.scene;
 function Lvec(s){ const a=s.az*Math.PI/180, e=s.el*Math.PI/180; return [Math.cos(a)*Math.cos(e),-Math.sin(a)*Math.cos(e),Math.sin(e)]; }
@@ -3252,7 +3302,7 @@ function boot(){
   setTimeout(()=>{ if(!prevQueue) genPreviews(); },1500);
 }
 boot();
-window.StrokeRun=StrokeRun; window.__lab={get doc(){return doc;},set doc(d){doc=d;},ui,rebuild,draw,selectBrush,applyScene,get S(){return S;},BRUSH,BLIST,SCENE0,ANIM0,setQuality,rebuildAnim,animAt,drawAnimFrame,av,exportMP4,exportAlpha,makeZip,muxMP4,scrubTo,showTab,renderAnim};
+window.StrokeRun=StrokeRun; window.__lab={sceneForRender,R:()=>R,get doc(){return doc;},set doc(d){doc=d;},ui,rebuild,draw,selectBrush,applyScene,get S(){return S;},BRUSH,BLIST,SCENE0,ANIM0,setQuality,rebuildAnim,animAt,drawAnimFrame,av,exportMP4,exportAlpha,makeZip,muxMP4,scrubTo,showTab,renderAnim};
 
 }
 </script>
