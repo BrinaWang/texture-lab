@@ -106,6 +106,7 @@ select{font:inherit;width:100%;height:36px;border:1px solid var(--ink);border-ra
 .tile .t span{color:#57544e;font-size:11px;display:block}
 @media (orientation:portrait) and (max-width:1100px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 44%}aside{border-left:0;border-top:1px solid var(--line);grid-template-columns:1fr 240px;grid-template-rows:1fr}aside .foot{border-top:0;border-left:1px solid var(--line);align-content:start}}
 @media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 46%}aside{border-left:0;border-top:1px solid var(--line)}header .crumb{display:none}}
+.csz{gap:10px;align-items:center;margin:6px 0}.csz label{display:flex;flex-direction:column;gap:3px;font-size:11px;opacity:.85}.csz input{width:96px;padding:7px 8px;font:inherit;font-size:14px;border:1px solid rgba(0,0,0,.2);border-radius:6px;background:transparent;color:inherit}
 </style>
 </head>
 <body>
@@ -2723,7 +2724,7 @@ function renderAnim(){
   ctlSlider(f,'Tip glow',()=>A.glow,v=>{A.glow=v;live();},0,2,0.01);
   ctlColor(f,'Glow colour',['#ffd9a0','#ffffff','#ff7a3d','#9fd4ff','#ffb3e6'],()=>A.glowCol,v=>{A.glowCol=v;live();});
   const g=section(p,'Export');
-  const [w,h]=[S.w,S.h]; const inf=el('p','hint'); inf.textContent=`MP4 · ${w}×${h} · ${A.dur.toFixed(1)} s · ${A.fps} fps. Rendered frame by frame, so every frame is exact. For 1920×1080 use canvas 16:9 at quality 1080.`; g.append(inf);
+  const [w,h]=[S.w,S.h]; const inf=el('p','hint'); inf.textContent=`MP4 · ${w}×${h} · ${A.dur.toFixed(1)} s · ${A.fps} fps. Rendered frame by frame, so every frame is exact. For 1920×1080 use canvas 16:9 (1280 × 720) at quality 1080.`; g.append(inf);
   ctlBtn(g,'Export MP4',exportMP4,true);
   const tg=section(p,'Transparent video');
   const th=el('p','hint'); th.textContent='For compositing over footage: the background is removed and only the strokes (and optionally their shadows) stay. MP4 itself cannot hold transparency, so pick one of these:'; tg.append(th);
@@ -2733,7 +2734,7 @@ function renderAnim(){
   const t2=el('p','hint'); t2.textContent='Two small MP4s: the colour and a black-and-white matte. Use the matte as a luma track matte, or a luma key / mask in LumaFusion and CapCut.'; tg.append(t2);
   ctlTog(tg,'Keep shadows in the transparency',()=>A.alphaShadow!==false,v=>{A.alphaShadow=v;save();});
   ctlSeg(g,'Quality',[[1,'Draft'],[1.25,'Normal'],[1.5,'1080'],[2,'HD']],()=>ui.quality,v=>{ setQuality(v); });
-  ctlSeg(g,'Canvas',[['4:3','4:3'],['1:1','1:1'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],()=>doc.aspect,v=>{ doc.aspect=v; stopAnimView(); makeSurface(); layout(); rebuild(); save(); renderAnim(); });
+  canvasControls(p);
   ctlBtn(g,'Download still PNG',exportPNG);
   const pj=section(p,'Project');
   const pr2=el('div','btn2 mono row'); const sv=el('button','btn'); sv.textContent='Save project'; sv.onclick=()=>saveFile('texture-lab-'+stamp()+'.json',new Blob([JSON.stringify(doc)],{type:'application/json'})); const ld=el('button','btn'); ld.textContent='Open project'; ld.onclick=()=>$('#fileProj').click(); pr2.append(sv,ld); pj.append(pr2);
@@ -2867,11 +2868,11 @@ const GLOBAL0={size:1,pool:0,thin:0,wvar:0,taper:0,pressure:1,wobble:0,bubbles:0
 let doc={global:Object.assign({},GLOBAL0),aspect:'4:3',strokes:[],scene:Object.assign({},SCENE0),nextId:1,anim:Object.assign({},ANIM0)};
 let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true,refOn:true,refOp:0.35};
 const BRUSH_VER=35; // bump when brush defaults change so saved brush settings don't hide the new look
-let S, R, bgImg=null, undoS=[], redoS=[];
+let S, R, bgImg=null, bgSrc=null, undoS=[], redoS=[];
 const sc=()=>doc.scene;
 function Lvec(s){ const a=s.az*Math.PI/180, e=s.el*Math.PI/180; return [Math.cos(a)*Math.cos(e),-Math.sin(a)*Math.cos(e),Math.sin(e)]; }
 function bp(id){ if(!ui.params[id]) ui.params[id]=Object.assign({},BRUSH[id].defaults); return ui.params[id]; }
-const docWH=()=>DOCS[doc.aspect]||DOCS['4:3'];
+const docWH=()=>(doc.size&&doc.size[0]>0&&doc.size[1]>0)?doc.size:(DOCS[doc.aspect]||DOCS['4:3']);
 
 // ---------- downloads ----------
 let DL=null; try{ if(window.claude&&window.claude.use) window.claude.use('downloads').then(d=>{DL=d;}).catch(()=>{}); }catch(e){}
@@ -2927,9 +2928,12 @@ const selStroke=()=>doc.strokes.find(s=>s.id===ui.sel)||null;
 const curBrushId=()=>ui.eraser?'eraser':ui.brush;
 
 // ---------- undo ----------
-function pushUndo(){ undoS.push(doc.strokes.slice()); if(undoS.length>80) undoS.shift(); redoS=[]; tbState(); }
-function undo(){ if(!undoS.length||live) return; redoS.push(doc.strokes.slice()); doc.strokes=undoS.pop(); afterEdit(); toast('Undo'); }
-function redo(){ if(!redoS.length||live) return; undoS.push(doc.strokes.slice()); doc.strokes=redoS.pop(); afterEdit(); toast('Redo'); }
+// undo entries remember the canvas size too, so undoing a resize puts the strokes and the canvas back together
+const undoEntry=()=>{ const e=doc.strokes.slice(); e.sz=docWH().slice(); e.asp=doc.aspect; e.cs=doc.size?doc.size.slice():null; return e; };
+function applyEntry(e){ doc.strokes=e; if(e.sz){ const [w,h]=docWH(); if(e.sz[0]!==w||e.sz[1]!==h){ doc.size=e.cs; doc.aspect=e.asp; stopAnimView(); makeSurface(); fitBg(); layout(); if(ui.tab==='export') renderAnim(); } } afterEdit(); }
+function pushUndo(){ undoS.push(undoEntry()); if(undoS.length>80) undoS.shift(); redoS=[]; tbState(); }
+function undo(){ if(!undoS.length||live) return; redoS.push(undoEntry()); applyEntry(undoS.pop()); toast('Undo'); }
+function redo(){ if(!redoS.length||live) return; undoS.push(undoEntry()); applyEntry(redoS.pop()); toast('Redo'); }
 function afterEdit(){ if(ui.sel&&!selStroke()) ui.sel=null; stopAnimView(); rebuild(); renderStrokes(); tbState(); save(); drawOverlay(); }
 function replaceStroke(id,fn){ const i=doc.strokes.findIndex(s=>s.id===id); if(i<0) return; const ns=Object.assign({},doc.strokes[i]); fn(ns); doc.strokes=doc.strokes.slice(); doc.strokes[i]=ns; }
 
@@ -3154,7 +3158,41 @@ function moveStroke(d){ const i=doc.strokes.findIndex(s=>s.id===ui.sel), j=i+d; 
 function setTool(v){ ui.tool=v; if(v==='draw') ui.sel=ui.sel; renderStrokes(); tbState(); drawOverlay(); }
 
 const stamp=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,'-');
-function setQuality(q){ if(live) return; stopAnimView(); busy(true); setTimeout(()=>{ ui.quality=q; makeSurface(); rebuild(); busy(false); info(); save(); tbState(); if(ui.tab==='export') renderAnim(); },30); }
+
+// ---------- canvas size ----------
+const MAXPX=5.4e6;   // working pixels (canvas × quality²); above this the iPad can run out of memory
+// the background photo is kept as uploaded and re-fitted (cover, centred) whenever the canvas changes size
+function fitBg(){ if(!bgSrc||!R) return; const [w,h]=docWH(), img=bgSrc, c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'), k=Math.max(w/img.width,h/img.height);
+  x.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k); R.setImage(c); bgImg=c; needDraw=true; }
+// move / scale one stroke's points, transform and symmetry centre (and its brush size when scaling)
+function xfStroke(st,s,ox,oy){ const n=JSON.parse(JSON.stringify(st)), f=(x,y)=>({x:x*s+ox,y:y*s+oy});
+  n.raw=n.raw.map(p=>Object.assign(p,f(p.x,p.y)));
+  if(n.tf){ if(n.tf.cx!=null){ const c=f(n.tf.cx,n.tf.cy); n.tf.cx=c.x; n.tf.cy=c.y; } n.tf.dx=(n.tf.dx||0)*s; n.tf.dy=(n.tf.dy||0)*s; }
+  if(n.sym&&n.sym.cx!=null){ const c=f(n.sym.cx,n.sym.cy); n.sym.cx=c.x; n.sym.cy=c.y; }
+  if(s!==1&&n.P&&n.P.size) n.P.size=n.P.size*s; return n; }
+// how: 'center' keeps strokes their size, centred; 'corner' keeps them where they are from the top left; 'fit' scales them to the new canvas
+function resizeCanvas(nw,nh,how){ nw=Math.round(clamp(nw,64,6000)); nh=Math.round(clamp(nh,64,6000)); const [w,h]=docWH(); if(live) return false;
+  if(nw*nh*ui.quality*ui.quality>MAXPX){ toast(`${Math.round(nw*ui.quality)}×${Math.round(nh*ui.quality)} px is too large for this quality — pick a lower Quality or a smaller size`); return false; }
+  if(nw===w&&nh===h) return true;
+  pushUndo(); let s=1, ox=0, oy=0;
+  if(how==='fit'){ s=Math.min(nw/w,nh/h); ox=(nw-w*s)/2; oy=(nh-h*s)/2; } else if(how!=='corner'){ ox=(nw-w)/2; oy=(nh-h)/2; }
+  if(s!==1||ox||oy) doc.strokes=doc.strokes.map(st=>xfStroke(st,s,ox,oy));
+  const pre=Object.keys(DOCS).find(k=>DOCS[k][0]===nw&&DOCS[k][1]===nh); doc.aspect=pre||'custom'; doc.size=pre?null:[nw,nh];
+  vw.z=1; vw.x=0; vw.y=0; stopAnimView(); makeSurface(); fitBg(); layout(); afterEdit(); toast(`Canvas ${nw} × ${nh}`); return true; }
+function canvasControls(par){ const [w,h]=docWH(); const cs=ui.canvas||(ui.canvas={how:'center',lock:true});
+  const sec=section(par,'Canvas size');
+  ctlSeg(sec,'Shape',[['4:3','4:3'],['1:1','1:1'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],()=>doc.size?'':doc.aspect,v=>{ if(resizeCanvas(DOCS[v][0],DOCS[v][1],cs.how)){ save(); renderAnim(); } });
+  const row=el('div','row csz mono'); const mk=(lab,val)=>{ const l=el('label'); l.textContent=lab; const i=el('input'); i.type='number'; i.min=64; i.max=6000; i.step=10; i.value=val; i.inputMode='numeric'; l.append(i); row.append(l); return i; };
+  const iw=mk('Width',w), ih=mk('Height',h), x=el('span'); x.textContent='×'; x.style.cssText='padding-bottom:9px;opacity:.6'; row.insertBefore(x,row.children[1]); row.style.cssText='display:flex;flex-direction:row;align-items:flex-end;gap:10px;margin:8px 0 4px'; sec.append(row);
+  const out=el('p','hint'), upd=()=>{ const W=+iw.value||w, H=+ih.value||h, q=ui.quality, px=W*H*q*q; out.textContent=`Exports at ${Math.round(W*q)} × ${Math.round(H*q)} px at the current quality`+(px>MAXPX?' — too large; lower Quality or size':'')+'.'; };
+  iw.oninput=()=>{ if(cs.lock&&+iw.value>0) ih.value=Math.round(+iw.value*h/w); upd(); }; ih.oninput=()=>{ if(cs.lock&&+ih.value>0) iw.value=Math.round(+ih.value*w/h); upd(); };
+  ctlTog(sec,'Keep proportions',()=>cs.lock,v=>{ cs.lock=v; save(); });
+  ctlSeg(sec,'Existing strokes',[['center','Keep size, centred'],['corner','Keep size, from top left'],['fit','Scale to fit']],()=>cs.how,v=>{ cs.how=v; save(); },true);
+  ctlBtn(sec,'Apply canvas size',()=>{ if(resizeCanvas(+iw.value,+ih.value,cs.how)){ save(); renderAnim(); } },true);
+  if(bgSrc) ctlBtn(sec,`Match the background image (${bgSrc.width} × ${bgSrc.height})`,()=>{ let W=bgSrc.width, H=bgSrc.height; const k=Math.min(1,Math.sqrt(MAXPX/(W*H*ui.quality*ui.quality))); if(resizeCanvas(W*k,H*k,cs.how)){ save(); renderAnim(); } });
+  upd(); sec.append(out);
+  const hn=el('p','hint'); hn.textContent='Sizes are in canvas units; Quality multiplies them for the working and export resolution. Undo restores the previous size.'; sec.append(hn); }
+function setQuality(q){ if(live) return; { const [w,h]=docWH(); if(w*h*q*q>MAXPX){ toast(`At this quality the ${w} × ${h} canvas would be ${Math.round(w*q)} × ${Math.round(h*q)} px — too large; make the canvas smaller first`); return; } } stopAnimView(); busy(true); setTimeout(()=>{ ui.quality=q; makeSurface(); rebuild(); busy(false); info(); save(); tbState(); if(ui.tab==='export') renderAnim(); },30); }
 function exportPNG(){ draw(); $('#gl').toBlob(b=>{ if(b) saveFile('texture-lab-'+stamp()+'.png',b); },'image/png'); }
 
 // ---------- toolbar / footer state ----------
@@ -3290,7 +3328,7 @@ function boot(){
   $('#fSave').onclick=()=>saveFile('texture-lab-'+stamp()+'.json',new Blob([JSON.stringify(doc)],{type:'application/json'})); $('#fOpen').onclick=()=>$('#fileProj').click();
   let clr=0; $('#fClear').onclick=()=>{ const now=performance.now(); if(now-clr>2500){ clr=now; toast('Tap Clear again to erase everything'); return; } clr=0; pushUndo(); doc.strokes=[]; ui.sel=null; afterEdit(); toast('Cleared — undo brings it back'); };
   $('#fTr').onclick=()=>{ sc().transparent=!sc().transparent; trUI(); needDraw=true; save(); if(ui.tab==='scene') renderSceneValues(); };
-  $('#fileImg').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ const [w,h]=docWH(); const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d'); const k=Math.max(w/img.width,h/img.height); x.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k); R.setImage(c); bgImg=c; needDraw=true; renderScene(); }; img.src=URL.createObjectURL(f); e.target.value=''; };
+  $('#fileImg').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ bgSrc=img; fitBg(); renderScene(); if(ui.tab==='export') renderAnim(); }; img.src=URL.createObjectURL(f); e.target.value=''; };
   $('#fileProj').onchange=e=>{ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const d=JSON.parse(t); if(!d.strokes) throw 0; pushUndo(); doc=d; doc.global=Object.assign({},GLOBAL0,d.global); GADJ=doc.global; doc.scene=Object.assign({},SCENE0,d.scene); doc.anim=Object.assign({},ANIM0,d.anim); doc.strokes=d.strokes.filter(s=>BRUSH[s.brush]); makeSurface(); layout(); afterEdit(); renderScene(); toast('Project opened'); }catch(_){ toast('That file is not a Texture Lab project'); } }); e.target.value=''; };
   window.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'&&e.target.type!=='range') return; const k=e.key.toLowerCase();
     if((e.metaKey||e.ctrlKey)&&k==='z'){ e.preventDefault(); e.shiftKey?redo():undo(); return; }
