@@ -131,6 +131,7 @@ select{font:inherit;width:100%;height:36px;border:1px solid var(--ink);border-ra
       <button class="tb" id="bErase">Eraser</button>
       <button class="tb" id="bSym">Sym: off</button>
       <button class="tb" id="bMove">Move</button>
+      <button class="tb" id="bLast" title="Change the settings of the stroke you just drew">Edit last</button>
     </div>
     <div class="toolbar right mono">
       <button class="tb" id="bOrbit">Orbit light</button>
@@ -261,8 +262,10 @@ function put(S,i,val,o,qq,xd,yd,bt){
             const ae=(v-pv)/Math.max(1,255-pv), cc=o.cf?o.cf(xd,yd):o.c; for(let k=0;k<3;k++) T[j+k]=Math.round(T[j+k]+(cc[k]-T[j+k])*ae);
             X[j+1]=Math.round(Math.min(255,X[j+1]+(255-X[j+1])*ae)); S.EV[i]=v; } return; }
         if(S.anim) layerSwap(S,i,o,bt);
-        const cc=o.cf?o.cf(xd,yd):o.c, a=v/255, oa=same?X[j+1]/255:0, m=o.mult*oa;
-        for(let k=0;k<3;k++){ const old=same?T[j+k]:cc[k], blend=cc[k]*(1-m)+old*cc[k]/255*m; T[j+k]=Math.round(old+(blend-old)*a); }
+        const cc=o.cf?o.cf(xd,yd):o.c, a=v/255, oa=same?X[j+1]/255:0, m=o.mult*oa, na=a+oa*(1-a);
+        // proper 'over': the old ink only counts as much as it actually covers, so a faint edge of an earlier stroke can't tint
+        // the new ink and leave a hard line where that edge ends
+        for(let k=0;k<3;k++){ const old=same?T[j+k]:cc[k], blend=cc[k]*(1-m)+old*cc[k]/255*m; T[j+k]=Math.round(na>0?(blend*a*oa+cc[k]*a*(1-oa)+old*oa*(1-a))/na:cc[k]); }
         X[j+1]=Math.round(255*(oa+a*(1-oa))); T[j+3]=o.mat; S.EI[i]=o.iid; S.EV[i]=v; return; }
       if(v<=X[j+1]&&same) return;
       if(S.anim) layerSwap(S,i,o,bt);
@@ -1735,7 +1738,7 @@ defBrush({polish:0,id:'spray',name:'Spray Fade',desc:'Spray-paint, smoke and dry
     {k:'soft',l:'Edge softness',t:'r',min:0,max:2.5,st:.01},{k:'core',l:'Solid core',t:'r',min:0,max:1,st:.01},
     {k:'grain',l:'Grain',t:'r',min:0,max:1,st:.01},{k:'grainSize',l:'Grain size',t:'r',min:0.4,max:4,st:.01},{k:'clump',l:'Grain clumping',t:'r',min:0,max:1,st:.01},
     {k:'overspray',l:'Overspray specks',t:'r',min:0,max:1.5,st:.01},{k:'streaks',l:'Smoky streaks',t:'r',min:0,max:1,st:.01},{k:'bristles',l:'Dry-brush streaks',t:'r',min:0,max:1,st:.01}],
-  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.o={mode:6,reach:R*(P.soft+P.overspray*1.2)+2}; c.d.an=AB(ctx,c,3); c.d.ink=mkInk(c.d.an); c.d.ink.c=cOf(P); c.d.sd=(ctx.st.seed%997)*1.37; },
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.o={mode:6,reach:R*(P.soft+P.overspray*1.2)+2}; c.d.an=AB(ctx,c,6); c.d.ink=mkInk(c.d.an); c.d.ink.c=cOf(P); c.d.sd=(ctx.st.seed%997)*1.37; },
   seg(ctx,c,i){ ropeSeg(ctx,c,i,c.d.o,false,1); },
   flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, o=c.d.ink, col=cOf(P), sd0=c.d.sd, tot=c.final?Math.max(1,c.total):0;
     const softW=Math.max(0.3,P.soft*R), gs=Math.max(0.35,P.grainSize)/q, osW=P.overspray*R*1.2;
@@ -1882,7 +1885,12 @@ void main(){
     if(m==12) { rel=(sh-1.)*fl; sp=0.; }
     col=b*(1.+rel*1.25*uInt)*mix(1.,ao,0.7)+sp*lc;
     if(uTransp==1){ float occ=clamp(-(rel)*1.2,0.,1.); bool raised=abs(h)>0.15; if(!raised&&m!=10&&m!=18){ col=vec3(0.); a=uTrShadow==1?occ*0.85:0.; } }
-    if(m==10){ col=mix(col,alb,ink); if(uTransp==1) a=max(a,ink); }
+    if(m==10){ if(D.g>0.02&&D.g<0.48){ vec4 Tu_=texelFetch(uTu,p,0), Xu_=texelFetch(uXu,p,0);
+        float ku=clamp((D.g-0.05)/0.4,0.,1.), k=clamp(D.b,0.,1.), na=X.g, oa=Xu_.g;
+        // undo the stored 'over' mix: the top ink's own coverage and colour
+        float at=oa<0.998?clamp((na-oa)/(1.-oa),0.,1.):0.; vec3 ct=at>0.004?clamp((alb*na-Tu_.rgb*oa*(1.-at))/at,0.,1.):alb;
+        col=mix(col,Tu_.rgb,oa*ku); col=mix(col,ct,at*k); if(uTransp==1) a=max(a,1.-(1.-oa*ku)*(1.-at*k)); }
+      else { col=mix(col,alb,ink); if(uTransp==1) a=max(a,ink); } }
     if(m==18){ vec3 pc=mix(col,alb,ink); pc*=0.96+0.08*vnoise(fp*1.7); col=pc; if(uTransp==1) a=max(a,ink); }
   } else {
     float dif=ndl*sh; vec3 amb=vec3(uAmb)*ao;
@@ -2052,7 +2060,7 @@ const FS_DISP=`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uH; uniform sampler2D uHu; uniform sampler2D uB; uniform ivec2 uSize; uniform int uAnim;
 uniform float uP; uniform float uWB; uniform float uWP; uniform float uBulge; uniform float uSink; uniform int uCB; uniform int uCP;
-uniform sampler2D uT; uniform int uReveal;
+uniform sampler2D uT; uniform sampler2D uTu; uniform int uReveal;
 out vec4 o;
 float rh(vec2 q){ return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453); }
 float rn(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y); }
@@ -2064,21 +2072,17 @@ float grow(float enc,float p,out float g){
   if(k==2){ float x=d/uWB; g=x; return easeK(uCB,x)+(x>0.?uBulge*exp(-pow((x-0.55)/0.35,2.)):0.); }
   if(k==3) return easeK(0,d/(uWB*0.8));
   if(k==5) return easeK(0,d/(uWB*1.6));
+  if(k==6) return easeK(0,d/(uWB*0.8));   // spray: plain timing, no glow
   float x=d/uWB; g=x; return easeK(uCB,x);
 }
-void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy); // stored in document rows, same as the source textures
-  float h=texelFetch(uH,p,0).r;
-  if(uAnim==0){ o=vec4(h,0.,1.,0.); return; }
-  vec2 B=texelFetch(uB,p,0).rg; float gt,gu; float mt=grow(B.x,uP,gt);
-  bool hasU=B.y>=0.; float mu=0., hu=0.;
-  if(hasU){ mu=grow(B.y,uP,gu); hu=texelFetch(uHu,p,0).r*clamp(mu,0.,1.6); }
-  float fx=0.; // extra effect for the shading pass (crystal flash, burn ember), sent as a negative glow value
-  if(uReveal>=1&&B.x>=0.){
-    int mat=int(texelFetch(uT,p,0).a*255.+0.5); float beh=floor(B.x*0.25+1e-4), bb=B.x-beh*4., x=(uP-bb)/max(0.005,uWB); vec2 fp=vec2(p);
+float reveal(float enc,int mat,vec2 fp,float mt,inout float fx){
+    float beh=floor(enc*0.25+1e-4), bb=enc-beh*4., x=(uP-bb)/max(0.005,uWB);
     bool inky=(mat==10||mat==22||mat==18||mat==23);
     float cov=-1., wet=0.;
-    if(uReveal==1){ // material: each material laid down its own way
+    bool spray=beh>5.5;
+    if(spray&&uReveal<=4){ // spray: paint builds up as a mist of fine specks that thicken into the soft tone, no blot or flash
+      float thr=0.55*rh(fp)+0.3*rn(fp*0.05); float k=clamp((x-0.8*thr)/0.5,0.,1.); cov=k*k*(3.-2.*k);
+    } else if(uReveal==1){ // material: each material laid down its own way
       if(inky){ float thr=0.05+0.8*rfbm(fp*0.09)+0.1*rh(fp); cov=smoothstep(thr,thr+0.05,x); wet=cov*(1.-smoothstep(thr+0.05,thr+0.45,x)); }
       else if(mat==9||mat==21||mat==2||mat==11){ float thr=0.1+0.75*rh(floor(fp*0.7))+0.15*rn(fp*0.05); cov=smoothstep(thr,thr+0.04,x); wet=0.25*cov*(1.-smoothstep(thr+0.04,thr+0.25,x)); }
     } else if(uReveal==2){ // bloom: droplets land at the front and spread outward until they merge
@@ -2106,9 +2110,27 @@ void main(){
     }
     if(cov>=0.){ mt= inky ? cov+wet*0.6 : (cov>0.?max(mt,0.0121)*cov+wet*0.6*step(0.012,cov):0.); if(x<=0.) mt=0.; }
     else if(mt>0.012) mt=max(mt,0.0121);   // solid materials rise without going see-through
-  }
+      return mt;
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy); // stored in document rows, same as the source textures
+  float h=texelFetch(uH,p,0).r;
+  if(uAnim==0){ o=vec4(h,0.,1.,0.); return; }
+  vec2 B=texelFetch(uB,p,0).rg; float gt,gu; float mt=grow(B.x,uP,gt);
+  bool hasU=B.y>=0.; float mu=0., hu=0.;
+  if(hasU){ mu=grow(B.y,uP,gu); hu=texelFetch(uHu,p,0).r*clamp(mu,0.,1.6); }
+  float fx=0., fxu=0.; // extra effect for the shading pass (crystal flash, burn ember), sent as a negative glow value
+  if(uReveal>=1&&B.x>=0.) mt=reveal(B.x,int(texelFetch(uT,p,0).a*255.+0.5),vec2(p),mt,fx);
+  // the layer underneath is revealed exactly the same way, so where strokes overlap their fronts match
+  if(uReveal>=1&&hasU){ mu=reveal(B.y,int(texelFetch(uTu,p,0).a*255.+0.5),vec2(p),mu,fxu); hu=texelFetch(uHu,p,0).r*clamp(mu,0.,1.6); }
   float hd=mix(hu,h,clamp(mt,0.,1.8));
   float lay= mt>0.012 ? 0. : (hasU&&mu>0.012 ? 1. : 2.);
+  // ink fading in over earlier ink: tell the shading pass to blend the two instead of dropping the ink underneath
+  // ink over ink: the stored colour is both inks already mixed, which would show the earlier stroke's paint the moment the
+  // later one is revealed (a hard block at crossings when strokes reveal out of drawing order). While either is still coming in,
+  // pass the under ink's reveal in the layer channel so the shading pass rebuilds the mix from each ink's own amount.
+  if(hasU&&(mt>0.012||mu>0.012)&&(mt<1.||mu<1.)){ int mt0=int(texelFetch(uT,p,0).a*255.+0.5), mu0=int(texelFetch(uTu,p,0).a*255.+0.5);
+    if(mt0==10&&(mu0==10||mu0==18)) lay=0.05+0.4*clamp(mu,0.,1.); }
   float m= lay<0.5 ? mt : (lay<1.5 ? mu : 0.);
   float glow= (lay<0.5&&gt>0.&&gt<1.4) ? pow(sin(gt/1.4*3.14159),2.) : 0.;
   if(fx>0.&&lay<0.5) glow=-fx;
@@ -2230,7 +2252,7 @@ class Renderer{
     const tx=(u,unit,t,name)=>{ gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); if(u[name]) gl.uniform1i(u[name],unit); };
     // pass 0: displayed height + layer
     let u=this.pD.u; gl.useProgram(this.pD.p);
-    tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
+    tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uTu) tx(u,4,this.tTu,'uTu'); if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
     gl.uniform2i(u.uSize,S.w,S.h); gl.uniform1i(u.uAnim,A?1:0);
     if(A){ gl.uniform1f(u.uP,A.p); gl.uniform1f(u.uWB,A.wB); gl.uniform1f(u.uWP,A.wP); gl.uniform1f(u.uBulge,A.bulge); gl.uniform1f(u.uSink,A.sink); gl.uniform1i(u.uCB,A.cB); gl.uniform1i(u.uCP,A.cP); }
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbD); gl.viewport(0,0,S.w,S.h); gl.drawArrays(gl.TRIANGLES,0,3);
@@ -2708,11 +2730,13 @@ function renderBrush(){
   const nv=el('div','bnav mono'); const mk=(t,f)=>{ const x=el('button','tb'); x.textContent=t; x.onclick=f; nv.append(x); return x; };
   mk('←',()=>stepBrush(-1)); mk('→',()=>stepBrush(1)); const all=mk('All brushes',openGrid); all.style.flex='1';
   if(b.scene) mk('Scene',()=>{ applyScene(b); toast('Applied '+b.name+' scene'); }).title='Apply this brush’s suggested background and light';
+  mk('Reset',()=>resetBrush(id)).title='Put every setting of this brush back to its defaults';
   h.append(nv); p.append(h);
   const s0=section(p,'Eraser'); s0.querySelector('h4').remove(); ctlSeg(s0,null,[['b','Brush'],['e','Eraser']],()=>ui.eraser?'e':'b',v=>{ ui.eraser=v==='e'; renderBrush(); tbState(); });
   if(ui.eraser){ const E=bp('eraser'); const se=section(p,'Eraser'); ctlSlider(se,'Size',()=>E.size,v=>{E.size=v;save();},2,200,1); ctlSlider(se,'Hardness',()=>E.hard,v=>{E.hard=v;save();},0,0.95,0.01); ctlSlider(se,'Pencil pressure',()=>E.pressure,v=>{E.pressure=v;save();},0,1,0.01); }
   const nOf=doc.strokes.filter(s=>s.brush===id).length;
   const sl=section(p,'Strokes already drawn');
+  if(doc.strokes.length) ctlBtn(sl,'Edit the stroke I just drew',editLast);
   ctlTog(sl,'Sliders also change the '+nOf+' '+b.name+' stroke'+(nOf===1?'':'s')+' on the canvas',()=>ui.applyAll,v=>{ui.applyAll=v;save();});
   const hl=el('p','hint'); hl.textContent='When on, every change below updates strokes you already drew with this brush, not only new ones. The All strokes panel in the Strokes tab adjusts every stroke at once.'; sl.append(hl);
   ctlBtn(sl,'Copy all these settings to existing '+b.name+' strokes',()=>{ if(!nOf) return toast('No '+b.name+' strokes yet'); pushUndo(); doc.strokes=doc.strokes.map(s=>s.brush===id?Object.assign({},s,{P:Object.assign({},P)}):s); afterEdit(); toast('Updated '+nOf+' stroke'+(nOf===1?'':'s')); });
@@ -2720,9 +2744,14 @@ function renderBrush(){
   const s1=section(p,'Material'); brushControls(s1,id,P,chg,cm);
   const sf=section(p,'Flow & pooling'); flowControls(sf,P,chg,cm);
   const s2=section(p,'Stroke'); dynamicsControls(s2,P,chg,cm);
-  ctlBtn(s2,'Reset brush to defaults',()=>{ ui.params[id]=Object.assign({},b.defaults); renderBrush(); save(); });
+  ctlBtn(s2,'Reset brush to defaults',()=>resetBrush(id));
   const s3=section(p,'Symmetry'); symControls(s3);
 }
+// back to the brush's defaults; with "Sliders also change…" on, strokes already drawn with it follow (undoable)
+function resetBrush(id){ const b=BRUSH[id]; ui.params[id]=Object.assign({},b.defaults);
+  const n=doc.strokes.filter(s=>s.brush===id).length;
+  if(ui.applyAll&&n){ pushUndo(); doc.strokes=doc.strokes.map(s=>s.brush===id?Object.assign({},s,{P:Object.assign({},s.P,b.defaults)}):s); afterEdit(); }
+  renderBrush(); save(); toast(b.name+' reset to defaults'+(ui.applyAll&&n?' (and '+n+' stroke'+(n===1?'':'s')+')':'')); }
 function symControls(par){
   const sy=ui.sym;
   ctlSeg(par,null,[['none','None'],['v','Vertical'],['h','Horizontal'],['quad','Both'],['radial','Radial'],['kaleido','Kaleido']],()=>sy.mode,v=>{ sy.mode=v; save(); drawOverlay(); tbState(); },true);
@@ -2852,6 +2881,11 @@ function renderStrokes(){
   }
   $('#panel').scrollTop=y;
 }
+// select the most recently drawn stroke and jump to its settings; drawing stays on, so the next stroke can be drawn straight away
+function editLast(){ const st=doc.strokes[doc.strokes.length-1]; if(!st) return toast('Nothing drawn yet');
+  ui.sel=st.id; showTab('strokes'); renderStrokes(); drawOverlay();
+  const h=[...document.querySelectorAll('#p-strokes h4')].find(x=>x.textContent==='Selected stroke'); if(h) h.scrollIntoView({block:'start'});
+  toast('Editing stroke '+doc.strokes.length+' · '+BRUSH[st.brush].name); }
 function renderStrokeRowColors(){ /* list colours refresh lazily */ }
 function moveStroke(d){ const i=doc.strokes.findIndex(s=>s.id===ui.sel), j=i+d; if(i<0||j<0||j>=doc.strokes.length) return; pushUndo(); const a=doc.strokes.slice(); [a[i],a[j]]=[a[j],a[i]]; doc.strokes=a; afterEdit(); }
 function setTool(v){ ui.tool=v; if(v==='draw') ui.sel=ui.sel; renderStrokes(); tbState(); drawOverlay(); }
@@ -2862,7 +2896,7 @@ function exportPNG(){ draw(); $('#gl').toBlob(b=>{ if(b) saveFile('texture-lab-'
 
 // ---------- toolbar / footer state ----------
 function tbState(){
-  $('#bUndo').disabled=!undoS.length; $('#bRedo').disabled=!redoS.length;
+  $('#bUndo').disabled=!undoS.length; $('#bRedo').disabled=!redoS.length; $('#bLast').disabled=!doc.strokes.length;
   $('#bErase').classList.toggle('on',ui.eraser); $('#bMove').classList.toggle('on',ui.tool==='move');
   const sm={none:'off',v:'vert',h:'horiz',quad:'both',radial:'radial '+ui.sym.n,kaleido:'kaleido '+ui.sym.n}; $('#bSym').textContent='Sym: '+sm[ui.sym.mode]; $('#bSym').classList.toggle('on',ui.sym.mode!=='none');
   $('#bOrbit').classList.toggle('on',!!sc().orbit); $('#bPlay').classList.toggle('on',av.on); $('#bPlay').textContent=av.playing?'❚❚ Pause':'▶ Animate';
@@ -2914,7 +2948,7 @@ function endStroke(cancel){
   const st=liveSt; const last=st.raw[st.raw.length-1];
   if(lastTrue&&last&&Math.hypot(lastTrue.x-last.x,lastTrue.y-last.y)>0.3){ st.raw.push({x:Math.round(lastTrue.x*100)/100,y:Math.round(lastTrue.y*100)/100,p:last.p,t:last.t+6}); } // finish exactly where the pen lifted
   live.feed(st.raw.length); live.finishLive(); delete st.pointer; delete st.ptype;
-  pushUndo(); doc.strokes.push(st); live=null; liveSt=null; needDraw=true; animDirty=true; save(); info(); if(ui.tab==='strokes') renderStrokes();
+  pushUndo(); doc.strokes.push(st); live=null; liveSt=null; needDraw=true; animDirty=true; save(); info(); tbState(); if(ui.tab==='strokes') renderStrokes();
 }
 function hitTest(pt){ let best=null, bd=1e9; for(let i=doc.strokes.length-1;i>=0;i--){ const st=doc.strokes[i]; if(st.hidden) continue; const P=strokeParams(st); const pts=strokePts(st); for(let j=0;j<pts.length;j+=2){ const d=Math.hypot(pts[j].x-pt.x,pts[j].y-pt.y)-P.size*0.5; if(d<bd){bd=d;best=st;} } } return bd<18?best:null; }
 function stageEvents(){
@@ -2981,7 +3015,7 @@ function boot(){
   try{ R=new Renderer($('#gl')); }catch(e){ document.body.innerHTML='<p style="padding:30px;font:16px Helvetica">This app needs WebGL2 (Safari on iPadOS 15 or later).<br><br>'+String(e.message).replace(/</g,'&lt;')+'</p>'; return; }
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
   $('#gClose').onclick=()=>$('#grid').classList.remove('on');
-  $('#bUndo').onclick=undo; $('#bRedo').onclick=redo;
+  $('#bUndo').onclick=undo; $('#bRedo').onclick=redo; $('#bLast').onclick=editLast;
   $('#bErase').onclick=()=>{ ui.eraser=!ui.eraser; renderBrush(); tbState(); };
   $('#bSym').onclick=()=>{ const order=['none','v','quad','radial','kaleido']; const i=order.indexOf(ui.sym.mode); ui.sym.mode=order[(i+1)%order.length]; tbState(); drawOverlay(); renderBrush(); save(); };
   $('#bMove').onclick=()=>{ setTool(ui.tool==='move'?'draw':'move'); if(ui.tool==='move') showTab('strokes'); };
