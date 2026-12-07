@@ -2043,7 +2043,7 @@ const SC_BASS=[[0.05,1.0],[0.35,0.15],[1.05,-0.05],[1.6,0.55],[1.5,1.6],[0.9,2.5
 function scLayout(P){ const N=Math.max(1,Math.min(4,Math.round(P.staves||2))), sg=P.staffGap, H=4*N+sg*(N-1), tops=[]; for(let i=0;i<N;i++) tops.push(-H/2+i*(4+sg));
   return {N,tops,oTop:tops[0]-P.headroom,oBot:tops[N-1]+4+P.room}; }
 defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music that bends along your stroke: wobbly staves (1 to 4) in a rounded outline, blobby notes on long down-stems joined by thick box beams, long hanging stems, clefs, fingering numbers, slurs and loops, crowding toward the end.',
-  defaults:{size:120,color:'#111111',staves:2,staffGap:9,headroom:1.8,room:4.5,wobble:1,lineW:1,blob:1,density:1,spacing:1,crowd:0.85,converge:0.25,beams:0.65,doubleBeams:0.4,chords:0.18,hang:0.75,open:0.06,dots:0.6,numbers:0.7,slurs:0.3,loops:0.45,bars:0.4,text:0.6,clefs:1,outline:1,weightVar:0.5,tone:0.35,warp:0.45,clump:0.5,dissolve:0,pen:0,pressure:0,taperIn:0,taperOut:0,smooth:0.7,wvar:0},
+  defaults:{size:120,color:'#111111',staves:2,staffGap:9,headroom:1.8,room:4.5,wobble:1,lineW:1,blob:1,density:1,spacing:1,crowd:0.85,converge:0.25,beams:0.65,doubleBeams:0.4,chords:0.18,hang:0.75,open:0.06,dots:0.6,numbers:0.7,slurs:0.3,loops:0.45,bars:0.4,text:0.6,clefs:1,outline:1,knock:0,weightVar:0.5,tone:0.35,warp:0.45,clump:0.5,dissolve:0,pen:0,pressure:0,taperIn:0,taperOut:0,smooth:0.7,wvar:0},
   scene:{bg:'#f1f0ec',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.05},
   ui:[{k:'color',l:'Ink',t:'c',sw:['#111111','#1d2430','#3a1e1a','#2b3f8f','#8a1c1c']},{k:'staves',l:'Staves (1 = 5 lines, 2 = 10 lines…)',t:'r',min:1,max:4,st:1},
     {k:'staffGap',l:'Space between staves',t:'r',min:1,max:16,st:0.1},{k:'headroom',l:'Space above the staff',t:'r',min:0.5,max:6,st:0.1},{k:'room',l:'Space below the staff',t:'r',min:0.5,max:10,st:0.1},
@@ -2051,7 +2051,7 @@ defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music t
     {k:'density',l:'Notes',t:'r',min:0,max:1.5,st:.01},{k:'spacing',l:'Note spacing',t:'r',min:0.5,max:2,st:.01},{k:'crowd',l:'Crowd toward the end',t:'r',min:0,max:1,st:.01},{k:'converge',l:'Staff narrows toward the end',t:'r',min:0,max:0.7,st:.01},
     {k:'beams',l:'Beamed groups',t:'r',min:0,max:1,st:.01},{k:'doubleBeams',l:'Double beams',t:'r',min:0,max:1,st:.01},{k:'chords',l:'Chords',t:'r',min:0,max:1,st:.01},{k:'hang',l:'Long hanging stems',t:'r',min:0,max:1,st:.01},
     {k:'open',l:'Open noteheads',t:'r',min:0,max:1,st:.01},{k:'dots',l:'Dots',t:'r',min:0,max:1.5,st:.01},{k:'numbers',l:'Fingering numbers',t:'r',min:0,max:1.5,st:.01},{k:'slurs',l:'Slurs',t:'r',min:0,max:1,st:.01},
-    {k:'loops',l:'Loose loops',t:'r',min:0,max:1,st:.01},{k:'bars',l:'Bar lines',t:'r',min:0,max:1,st:.01},{k:'text',l:'Dynamics (p, f, cresc)',t:'r',min:0,max:1,st:.01},{k:'clefs',l:'Clefs',t:'r',min:0,max:1,st:1},{k:'outline',l:'Outline around the staff',t:'r',min:0,max:1,st:1},{k:'weightVar',l:'Line weight variation',t:'r',min:0,max:1.5,st:.01},{k:'tone',l:'Ink darkness variation',t:'r',min:0,max:1,st:.01},{k:'warp',l:'Note warp',t:'r',min:0,max:1.5,st:.01},{k:'clump',l:'Note closeness variation',t:'r',min:0,max:1.5,st:.01},{k:'dissolve',l:'Dissolve (like After Effects)',t:'r',min:0,max:1,st:.01},{k:'pen',l:'Pen only (just the felt-tip line, no score)',t:'r',min:0,max:1,st:1}],
+    {k:'loops',l:'Loose loops',t:'r',min:0,max:1,st:.01},{k:'bars',l:'Bar lines',t:'r',min:0,max:1,st:.01},{k:'text',l:'Dynamics (p, f, cresc)',t:'r',min:0,max:1,st:.01},{k:'clefs',l:'Clefs',t:'r',min:0,max:1,st:1},{k:'knock',l:'White numbers & text over notes (0 off, 1 on)',t:'r',min:0,max:1,st:1},{k:'outline',l:'Outline around the staff',t:'r',min:0,max:1,st:1},{k:'weightVar',l:'Line weight variation',t:'r',min:0,max:1.5,st:.01},{k:'tone',l:'Ink darkness variation',t:'r',min:0,max:1,st:.01},{k:'warp',l:'Note warp',t:'r',min:0,max:1.5,st:.01},{k:'clump',l:'Note closeness variation',t:'r',min:0,max:1.5,st:.01},{k:'dissolve',l:'Dissolve (like After Effects)',t:'r',min:0,max:1,st:.01},{k:'pen',l:'Pen only (just the felt-tip line, no score)',t:'r',min:0,max:1,st:1}],
   start(ctx,c){ c.d.an=AB(ctx,c,3); c.d.pv=mkInk(c.d.an);
     if(ctx.P.pen>=1){ const P=ctx.P, ink=cOf(P), sd=(ctx.st.seed%997)*1.71, tn=P.tone, k0=c.rng()*tn*0.3; // pen: one felt-tip line, its darkness drifting a little
       const dz=P.dissolve||0, q=ctx.S.q; c.d.po=Object.assign(mkInk(c.d.an),{c:ink,covf:dz>0?(qq,x,y)=>hash2(Math.floor(x*q)+0.5,Math.floor(y*q)+0.5)<1-dz?1:0:null,cf:tn>0?(x,y)=>{ const f=clamp(k0+tn*0.4*(nz(x*0.05+sd,y*0.05)+0.3),0,0.8); return [ink[0]+(255-ink[0])*f,ink[1]+(255-ink[1])*f,ink[2]+(255-ink[2])*f]; }:null}); } },
@@ -2065,14 +2065,15 @@ defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music t
     // stroke's time window, then the notes drop in and bounce into place one at a time, left to right
     const AC=S.animCfg||{}, bm=(AC.reveal||'fade')==='material'&&(AC.scoreMotion||'bounce')!=='none', MO=bm&&an, LF=bm?clamp(AC.scoreLines??0.45,0.1,0.9):1, nsp=Math.max(0.3,AC.noteSpeed||1);
     let t0=1e9, t1=-1e9; if(MO) for(let j=0;j<=64;j++){ const v=bt(tot*j/64); if(v<t0) t0=v; if(v>t1) t1=v; } const tw=Math.max(1e-6,t1-t0);
-    const ltr=scF(sp,tot,0).x>=scF(sp,0,0).x, fu=u=>clamp(ltr?u/tot:1-u/tot,0,1), GP=Math.min(0.08,(1-LF)*0.2), nS=t0+tw*(LF+GP), nW=tw*(1-LF-GP);
-    const btL=MO?u=>t0+tw*LF*fu(u):bt, btN=MO?u=>nS+nW*fu(u):bt; let TB=btL, cur=o, dry=false, pid=0, PB=null; const PL=[];
+    const ltr=scF(sp,tot,0).x>=scF(sp,0,0).x, fu=u=>clamp(ltr?u/tot:1-u/tot,0,1), // pause between the lines and the notes, as a share of the stroke's time; below 0 the notes start while the lines are still drawing
+    GP=clamp(AC.notePause??0.08,-LF,0.85-LF), nS=t0+tw*(LF+GP), nW=tw*Math.max(0.05,1-LF-GP);
+    const btL=MO?u=>t0+tw*LF*fu(u):bt, btN=MO?u=>nS+nW*fu(u):bt; let TB=btL, cur=o, dry=false, pid=0, PB=null, txt=false; const PL=[], noteIds=new Set(), KN=new Map();
     const BN=MO?(S.bnc||(S.bnc={h:0,dur:0.11,dir:[0,1],min:1e9,max:-1e9})):null;
-    if(BN){ BN.h=Math.min(600,Math.max(BN.h,(AC.noteDrop??1.5)*g0*5*S.q)); BN.dur=0.11/nsp; BN.dir=({above:[0,1],below:[0,-1],left:[1,0],right:[-1,0]})[AC.noteDir]||[0,1]; if(AC.noteDir==='updown') BN.two=true; if(!BN.births) BN.births=new Set(); }
+    if(BN){ BN.h=Math.min(600,Math.max(BN.h,(AC.noteDrop??1.5)*g0*5*S.q)); BN.dur=0.11/nsp; BN.dir=({above:[0,1],below:[0,-1],left:[1,0],right:[-1,0]})[AC.noteDir]||[0,1]; if(AC.noteDir==='updown') BN.two=true; BN.fix=1; if(!BN.births) BN.births=new Set(); }
     // every note is its own ink laid over the staff (bouncing or not, so the finished picture never depends on the motion).
     // A dry pass first lists the notes (and which notes each beam joins); then each gets its own landing time in left-to-right order
     // noteDir 'updown': each note drops from above or rises from below, at random (bounce kind 9 falls from the opposite side)
-    const piece=(uu,after)=>{ cur=Object.assign(mkInk(A),{dz:o.dz,dzs:o.dzs}); const id=pid++; if(!bm) return id;
+    const piece=(uu,after)=>{ cur=Object.assign(mkInk(A),{dz:o.dz,dzs:o.dzs}); noteIds.add(cur.iid); const id=pid++; if(!bm) return id;
       if(dry){ PL.push(after?{after}:{f:fu(uu)}); TB=()=>0; return id; }
       const b0=MO?PB[id]:0; TB=()=>b0; if(an){ cur.eid=++S.eidN; cur.beh=AC.noteDir==='updown'&&hash2(id*1.37+sd,sd*0.61+id*0.11)<0.5?9:8; BN.births.add(Math.fround(b0)); } return id; }, pieceEnd=()=>{ cur=o; TB=btN; };
     const body=()=>{
@@ -2083,7 +2084,11 @@ defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music t
     // hand variation: every mark gets its own darkness (plus a slow drift over the page) and lines swell and thin along their length
     const q=S.q, Wd=S.w, tn=P.tone, wv=P.weightVar, tmp=[0,0,0];
     const inkC=()=>{ const k0=rng()*tn*0.4; if(tn<=0) return ink; return i=>{ const x=(i%Wd)/q, y=((i/Wd)|0)/q, f=clamp(k0+tn*0.35*(nz(x*0.05+sd,y*0.05)+0.25),0,0.75); for(let j=0;j<3;j++) tmp[j]=ink[j]+(255-ink[j])*f; return tmp; }; };
-    const line=(pts,w,u)=>{ const ph=rng()*60, n=pts.length, wf=typeof w==='function'?w:()=>w; const cc=inkC(); if(!dry) inkLine(S,pts,t=>wf(t)*Math.max(0.35,1+wv*0.7*nz(t*n*0.12+ph,ph)),cur,cc,typeof u==='function'?u:TB(u)); }, jit=()=>(rng()-0.5)*g0*0.3*wob;
+    // 'White numbers & text over notes': where a number or dynamic crosses a note, it is drawn in the note's inverse (white over black),
+    // blended by how much note lies under each pixel; worked out once per pixel, before the text's own ink lands there
+    const kn=c0=>{ const base=typeof c0==='function'?c0:()=>c0; return i=>{ let k=KN.get(i); if(k===undefined){ const e=S.EI?S.EI[i]:0, j=i*4, ca=e&&noteIds.has(e)&&S.T[j+3]===M.INK?S.X[j+1]/255:0;
+        k=ca>0.02?[255-S.T[j],255-S.T[j+1],255-S.T[j+2],ca]:null; KN.set(i,k); } const bc=base(i); if(!k) return bc; return [bc[0]+(k[0]-bc[0])*k[3],bc[1]+(k[1]-bc[1])*k[3],bc[2]+(k[2]-bc[2])*k[3]]; }; };
+    const line=(pts,w,u)=>{ const ph=rng()*60, n=pts.length, wf=typeof w==='function'?w:()=>w; const cc0=inkC(), cc=txt&&P.knock>=0.5?kn(cc0):cc0; if(!dry) inkLine(S,pts,t=>wf(t)*Math.max(0.35,1+wv*0.7*nz(t*n*0.12+ph,ph)),cur,cc,typeof u==='function'?u:TB(u)); }, jit=()=>(rng()-0.5)*g0*0.3*wob;
     const poly=(V,u)=>{ const col=inkC(), cf=typeof col==='function'; if(dry) return; const bb=TB(u); inkConvex(S,V,(i,x,y,cov)=>inkPx(S,i,cur,cf?col(i):col,cov,x,y,bb)); };
     const path=(u0,u1,vf)=>{ const pts=[], n=Math.max(4,Math.ceil(Math.abs(u1-u0)/(g0*0.6))); for(let j=0;j<=n;j++){ const u=u0+(u1-u0)*j/n; pts.push(F(u,vf(u))); } return pts; };
     const endPad=g0*1.2, clefW=P.clefs>=1?g0*4.2:g0;
@@ -2105,7 +2110,7 @@ defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music t
       if(si%2===0){ const T=SC_TREBLE.map(([x,y])=>F(u0+x*g,(t0+y)*g)); line(T,lw0,0); const e=SC_TREBLE[SC_TREBLE.length-1]; dot(u0+e[0]*g-g*0.15,t0*g+(e[1]+0.25)*g,g*0.38,0); }
       else { line(SC_BASS.map(([x,y])=>F(u0+x*g,(t0+y)*g)),lw0,0.02); dot(u0,(t0+1)*g,g*0.36,0.02); dot(u0+2.1*g,(t0+0.5)*g,g*0.22,0.02); dot(u0+2.1*g,(t0+1.5)*g,g*0.22,0.02); } });
     // upright hand-written text at the point F(u,v), height h
-    const glyphs=(str,u,v,h,uu)=>{ const f=F(u,v); let x=f.x, y=f.y-h*0.5; const tilt=(rng()-0.5)*0.15;
+    const glyphs=(...a)=>{ txt=true; glyphs0(...a); txt=false; }, glyphs0=(str,u,v,h,uu)=>{ const f=F(u,v); let x=f.x, y=f.y-h*0.5; const tilt=(rng()-0.5)*0.15;
       for(const ch of str){ const G=SC_GLYPH[ch]; if(!G){ x+=h*0.45; continue; } for(const s2 of G) line(s2.map(([gx,gy])=>({x:x+(gx+gy*tilt)*h+(rng()-0.5)*h*0.05,y:y+gy*h+(rng()-0.5)*h*0.05})),lw0*0.85,uu); x+=h*(ch==='m'?0.78:0.62); } };
     // ---- notes, staff by staff: heads mostly high with long stems running down to thick flat beams (the U-shaped boxes)
     TB=btN; tops.forEach((t0,si)=>{ const last=si===N-1; let u=clefW+g0*(0.4+rng()), k=Math.floor(rng()*7)-2;
@@ -2320,7 +2325,7 @@ vec3 pal(float t){ t=clamp(t,0.,1.); float s=uRefl;
   float tq=mix(t,(smoothstep(0.30,0.34,t)+smoothstep(0.66,0.70,t))*0.5,s*0.85);
   return tq<0.5?mix(uKs,uKm,tq*2.):mix(uKm,uKh,tq*2.-1.); }
 void main(){
-  ivec2 p=docP(); vec4 D=texelFetch(uD,p,0); bool mv=false; if(D.a>9.5){ p=clamp(p+uBDir*int(round(D.a-1010.)),ivec2(0),uSize-1); D.a=0.; mv=true; } float h=D.r; vec4 T=Tsel(p,D.g); vec4 X=Xsel(p,D.g);
+  ivec2 p=docP(); vec4 D=texelFetch(uD,p,0); bool mv=false; float mcv=0.; if(D.a>9.5){ float xo=D.a-1010.; int off=int(round(xo)); float fr=xo-float(off); if(fr>0.002) mcv=fr/0.4; p=clamp(p+uBDir*off,ivec2(0),uSize-1); D.a=0.; mv=true; } float h=D.r; vec4 T=Tsel(p,D.g); vec4 X=Xsel(p,D.g);
   // overlapping inks while animating: rebuild the mix from each stroke's own ink and reveal (in drawing order), so no stroke's
   // paint shows before its own reveal reaches it; once every layer is in, the finished picture is used unchanged
   if(uStack==1){ vec4 IB=texelFetch(uIB,p,0); if(IB.y>=0.){ int mt0=int(texelFetch(uT,p,0).a*255.+0.5); vec4 IM=texelFetch(uIM,p,0);
@@ -2332,6 +2337,7 @@ void main(){
         vec4 ck=texelFetch(uIC,ivec3(p,k),0); float a=ck.a*r; if(a<=0.) continue; float m=IM[k]*AA;
         vec3 bl=ck.rgb*(1.-m)+C*ck.rgb*m; float na=a+AA*(1.-a); C=(bl*a*AA+ck.rgb*a*(1.-AA)+C*AA*(1.-a))/max(na,1e-5); AA=na; }
       if(!all1){ T=vec4(C,float(mt0)/255.); X=texelFetch(uX,p,0); X.g=AA; D.g=0.; D.b=AA>0.?1.:0.; } } }
+  if(mv&&mcv>0.&&int(T.a*255.+0.5)==10) X.g=max(X.g,mcv); // faint edges of flying notes overlapping: their summed ink
   int m=int(T.a*255.+0.5); vec3 alb=T.rgb; float vr=X.r, ink=X.g*clamp(D.b,0.,1.), grn=X.b, gls=X.a;
   { float wv=clamp(D.b-1.,0.,1.); bool inky=(m==10||m==22||m==18||m==23);
     if(uWet==1||uWet==2){ if(inky&&wv>0.) alb*=1.-0.2*wv; }
@@ -2526,7 +2532,8 @@ const FS_DISP=`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D uH; uniform sampler2D uHu; uniform sampler2D uB; uniform ivec2 uSize; uniform int uAnim;
 uniform float uSink;
-uniform sampler2D uT; uniform sampler2D uTu;
+uniform sampler2D uT; uniform sampler2D uTu; uniform sampler2D uX; uniform sampler2D uXu; uniform int uBPick; uniform int uDStk; uniform sampler2D uDIB; uniform highp sampler2DArray uDIC; // uDStk: search the full ink stack (up to 4 layers) for falling pieces, not just the top two
+// uBPick 1: where flying pieces overlap, the latest-born always wins (even its faint edge: white flashes)
 uniform int uBOn; uniform float uBH; uniform float uBDur; uniform ivec2 uBDir; uniform int uBN; uniform float uBK[64]; uniform sampler2D uBM; uniform int uB2; // uB2: some pieces fall from the opposite side (bounce kind 9). uBM: 1 where a falling piece can reach (worked out on the CPU), so the search runs only there // bouncing pieces (Paper Shards): drop height in px, flight time, direction they fall along
 out vec4 o;
 `+REVEAL_GLSL+`
@@ -2540,18 +2547,38 @@ void main(){
   if(uAnim==0){ o=vec4(h,0.,1.,0.); return; }
   // bouncing pieces move: look back along the fall direction for the piece that is passing over this pixel right now
   // (every pixel of a piece shares one birth, so its whole shape sits at the same offset); the latest-born match is on top
-  int bOff=0, bLay=-1;
+  int bOff=0, bLay=-1; float bCov=0.;
   if(uBOn==1&&texelFetch(uBM,p,0).r>0.5){ float best=-1e9;
+    // where flying pieces overlap, the latest-born one is on top -- unless all it has here is a faint ink edge, which would show as a
+    // white speck over the other piece's solid ink: then the piece with the most ink here is shown (non-ink pieces count as solid)
+    float sB=-1e9, wB=-1e9, wC=-1., wP=1., sE=-1., wE=-1., bE=-1.; int sOff=0, sLay=-1, wOff=0, wLay=-1; bool useS=uDStk==1&&uBPick==0;
     // uBN>0: only the drop distances pieces are at this frame (worked out on the CPU, ascending); otherwise every distance
     int nk=uBN>0?uBN:int(uBH+0.5)+1;
     for(int j=0;j<=600;j++){ if(j>=nk) break; int k=uBN>0?int(uBK[min(j,63)]+0.5):j; if(float(k)>uBH+0.5) break;
       for(int sd=0;sd<2;sd++){ if(sd==1&&(uB2==0||k==0)) break; // kind 8 pieces sit at p+dir*k, kind 9 (falling from the other side) at p-dir*k
         ivec2 q=p+uBDir*(sd==0?k:-k); if(q.x<0||q.y<0||q.x>=uSize.x||q.y>=uSize.y) continue;
-        vec2 Bq=texelFetch(uB,q,0).rg;
-        for(int l=0;l<2;l++){ float e=l==0?Bq.x:Bq.y; if(!isBnc(e)) continue; float kd=bncKind(e); if(k>0&&((sd==0)!=(kd<8.5))) continue;
+        vec2 Bq=texelFetch(uB,q,0).rg; vec4 Iq=useS?texelFetch(uDIB,q,0):vec4(-1.);
+        // with the ink stack every overlapping layer is checked, so a note under two others (a stem, a number) keeps all its pixels
+        for(int l=0;l<4;l++){ if(!useS&&l>1) break; float e=useS?Iq[l]:(l==0?Bq.x:Bq.y); if(!isBnc(e)) continue; float kd=bncKind(e); if(k>0&&((sd==0)!=(kd<8.5))) continue;
           float b=e-kd*4., tau=(uP-b)/uBDur; if(tau<0.) continue;
-          float hh=uBH*(1.-bounceE(min(tau,1.))); if(abs(hh-float(k))<=0.5&&b>best){ best=b; bOff=sd==0?k:-k; bLay=l; } } } }
-    if(bLay>=0){ float e=texelFetch(uB,p,0).r; if(e>=0.&&!isBnc(e)){ float be=floor(e*0.25+1e-4), dummy; if(e-be*4.>best&&grow(e,uP,dummy)>0.012) bLay=-1; } } // something drawn later stays on top
+          float hh=uBH*(1.-bounceE(min(tau,1.))); if(abs(hh-float(k))>0.5) continue; int off=sd==0?k:-k;
+          if(uBPick==1){ if(b>best){ best=b; bOff=off; bLay=l; } continue; }
+          float cv=1.; if(useS) cv=texelFetch(uDIC,ivec3(q,l),0).a; else if(int((l==0?texelFetch(uT,q,0).a:texelFetch(uTu,q,0).a)*255.+0.5)==10) cv=l==0?texelFetch(uX,q,0).g:texelFetch(uXu,q,0).g;
+          int ly=useS?0:l; // (with the stack, the shading pass rebuilds the falling piece from its own layer)
+          if(cv>=0.5){ if(b>sB){ sB=b; sOff=off; sLay=ly; sE=e; } } else { wP*=1.-cv; if(cv>wC){ wC=cv; wB=b; wOff=off; wLay=ly; wE=e; } } } } }
+    if(uBPick==0){ if(sLay>=0){ best=sB; bOff=sOff; bLay=sLay; bE=sE; } else if(wLay>=0){ best=wB; bOff=wOff; bLay=wLay; bE=wE;
+        // only faint edges are passing: their ink adds up with each other and with the ink already here (a staff line, a landed
+        // note), as overlapping ink would; non-ink already here stays on top
+        float e=texelFetch(uB,p,0).r, oc=0.; bool oink=true;
+        if(e>=0.){ float be=floor(e*0.25+1e-4), dm; bool vis=isBnc(e)?(uP-(e-be*4.))/uBDur>=1.:grow(e,uP,dm)>0.012;
+          if(vis){ int mm=int(texelFetch(uT,p,0).a*255.+0.5); if(mm==10) oc=texelFetch(uX,p,0).g; else if(mm!=0) oink=false; } } // bare paper (material 0) counts as nothing
+        // the top layer here is a note still in the air: then what lies under it (a staff line) is what shows
+        if(e>=0.&&isBnc(e)&&(uP-(e-bncKind(e)*4.))/uBDur<1.){ float eu=texelFetch(uB,p,0).g, dm2; if(eu>=0.&&!isBnc(eu)&&grow(eu,uP,dm2)>0.012){ int mu2=int(texelFetch(uTu,p,0).a*255.+0.5); if(mu2==10) oc=max(oc,texelFetch(uXu,p,0).g); else if(mu2!=0) oink=false; } }
+        if(!oink) bLay=-1; else bCov=1.-wP*(1.-oc); } }
+    // something drawn later stays on top -- except over an ink note still in the air (a number written later would punch a hole in it)
+    bool flyInk=false; if(bLay>=0&&uBPick==0){ ivec2 q=p+uBDir*bOff; float e=bE;
+      flyInk=(uP-(e-bncKind(e)*4.))/uBDur<1.&&(useS||int((bLay==0?texelFetch(uT,q,0).a:texelFetch(uTu,q,0).a)*255.+0.5)==10); }
+    if(bLay>=0&&!flyInk){ float e=texelFetch(uB,p,0).r; if(e>=0.&&!isBnc(e)){ float be=floor(e*0.25+1e-4), dummy; if(e-be*4.>best&&grow(e,uP,dummy)>0.012) bLay=-1; } }
     if(bLay>=0){ p+=uBDir*bOff; h=texelFetch(uH,p,0).r; } }
   vec2 B=texelFetch(uB,p,0).rg; float gt,gu; float mt=grow(B.x,uP,gt);
   bool hasU=B.y>=0.; float mu=0., hu=0.;
@@ -2563,7 +2590,10 @@ void main(){
   if(uBOn==1){ bool tb=isBnc(B.x), ub=hasU&&isBnc(B.y);
     if(bLay==0){ mt=1.; fx=0.; if(ub&&bOff!=0){ mu=0.; hu=0.; } }
     else if(bLay==1){ mt=0.; mu=1.; hu=texelFetch(uHu,p,0).r; }
-    else { if(tb) mt=0.; if(ub){ mu=0.; hu=0.; } } }
+    // a bouncing piece's own spot is empty only while it is in the air; once landed it shows like any ink (so a number written over a
+    // landed note mixes as normal ink). uBPick 1 keeps the old look: the spot stays hidden, and ink over it comes out white
+    else { bool it=int(texelFetch(uT,p,0).a*255.+0.5)==10, iu=int(texelFetch(uTu,p,0).a*255.+0.5)==10; // (ink only; Paper Shards keep their look)
+      if(tb&&(uBPick==1||!it||(uP-(B.x-bncKind(B.x)*4.))/uBDur<1.)) mt=0.; if(ub&&(uBPick==1||!iu||(uP-(B.y-bncKind(B.y)*4.))/uBDur<1.)){ mu=0.; hu=0.; } } }
   float hd=mix(hu,h,clamp(mt,0.,1.8));
   float lay= mt>0.012 ? 0. : (hasU&&mu>0.012 ? 1. : 2.);
   // ink fading in over earlier ink: tell the shading pass to blend the two instead of dropping the ink underneath
@@ -2575,7 +2605,7 @@ void main(){
   float m= lay<0.5 ? mt : (lay<1.5 ? mu : 0.);
   float glow= (lay<0.5&&gt>0.&&gt<1.4) ? pow(sin(gt/1.4*3.14159),2.) : 0.;
   if(fx>0.&&lay<0.5) glow=-fx;
-  if(bLay>=0&&bOff!=0) glow=1010.+float(bOff); // shading reads this pixel's colour from the moving piece
+  if(bLay>=0&&bOff!=0) glow=1010.+float(bOff)+0.4*clamp(bCov,0.,1.); // offset, plus (in the fraction) the summed ink of faint overlapping edges // shading reads this pixel's colour from the moving piece
   o=vec4(hd*uSink,lay,m*uSink,glow);
 }`;
 const FS_POST=COMMON_GLSL+`
@@ -2684,7 +2714,7 @@ class Renderer{
       gl.bindTexture(gl.TEXTURE_2D,this.tB); gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,S.w,S.h,0,gl.RG,gl.FLOAT,S.B); this.animW=S.w;
       // bouncing pieces: mark the pixels a piece can pass over (within the drop height of one, against the fall direction)
       { const BN=S.bnc, w=S.w, h=S.h; let M;
-        if(BN&&BN.h>0){ M=new Uint8Array(w*h); const Bf=S.B, H=Math.ceil(BN.h)+1, dx=BN.dir[0], dy=BN.dir[1], isB=i=>{ const a=Bf[2*i], b=Bf[2*i+1]; return (a>=32&&a<40)||(b>=32&&b<40); };
+        if(BN&&BN.h>0){ M=new Uint8Array(w*h); const Bf=S.B, H=Math.ceil(BN.h)+1, dx=BN.dir[0], dy=BN.dir[1], IK=S.IKB&&S.IKB.length===w*h*4?S.IKB:null, isB=i=>{ const a=Bf[2*i], b=Bf[2*i+1]; if((a>=32&&a<40)||(b>=32&&b<40)) return true; if(IK) for(let k=0;k<4;k++){ const v=IK[4*i+k]; if(v<0) break; if(v>=32&&v<40) return true; } return false; };
           for(const sg of BN.two?[1,-1]:[1]){ const ex=dx*sg, ey=dy*sg;
             if(ex===0){ for(let x=0;x<w;x++){ let last=-1e9; for(let s=0;s<h;s++){ const y=ey>0?h-1-s:s, i=y*w+x; if(isB(i)) last=s; if(s-last<=H) M[i]=255; } } }
             else { for(let y=0;y<h;y++){ let last=-1e9; for(let s=0;s<w;s++){ const x=ex>0?w-1-s:s, i=y*w+x; if(isB(i)) last=s; if(s-last<=H) M[i]=255; } } } }
@@ -2711,10 +2741,10 @@ class Renderer{
     const tx=(u,unit,t,name)=>{ gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); if(u[name]) gl.uniform1i(u[name],unit); };
     // pass 0: displayed height + layer
     let u=this.pD.u; gl.useProgram(this.pD.p);
-    tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uTu) tx(u,4,this.tTu,'uTu'); if(u.uBM) tx(u,5,this.tBM,'uBM'); if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
+    tx(u,0,this.tH,'uH'); tx(u,1,this.tHu,'uHu'); tx(u,2,this.tB,'uB'); tx(u,3,this.tT,'uT'); if(u.uTu) tx(u,4,this.tTu,'uTu'); if(u.uBM) tx(u,5,this.tBM,'uBM'); if(u.uDIB){ tx(u,8,this.tIB,'uDIB'); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.tIC); gl.uniform1i(u.uDIC,9); } if(u.uX){ tx(u,6,this.tX,'uX'); tx(u,7,this.tXu,'uXu'); } if(u.uReveal) gl.uniform1i(u.uReveal,A&&A.reveal?A.reveal:0);
     gl.uniform2i(u.uSize,S.w,S.h); gl.uniform1i(u.uAnim,A?1:0);
     const BN=S.bnc, bOn=!!(A&&BN&&A.p>=BN.min-1e-4&&A.p<=BN.max+BN.dur), bd=BN?BN.dir:[0,1];
-    if(u.uBOn){ gl.uniform1i(u.uBOn,bOn?1:0); gl.uniform1f(u.uBH,BN?BN.h:0); gl.uniform1f(u.uBDur,BN?BN.dur:1); gl.uniform2i(u.uBDir,bd[0],bd[1]); if(u.uB2) gl.uniform1i(u.uB2,BN&&BN.two?1:0);
+    if(u.uBOn){ gl.uniform1i(u.uBOn,bOn?1:0); gl.uniform1f(u.uBH,BN?BN.h:0); gl.uniform1f(u.uBDur,BN?BN.dur:1); gl.uniform2i(u.uBDir,bd[0],bd[1]); if(u.uB2) gl.uniform1i(u.uB2,BN&&BN.two?1:0); if(u.uBPick) gl.uniform1i(u.uBPick,BN&&BN.fix&&!BN.pick?0:1); if(u.uDStk) gl.uniform1i(u.uDStk,this.stackOn?1:0); // overlap fixes are on with a bouncing Wobbly Score (unless its 'Inverted' look is picked)
       let nk=0; if(bOn&&BN.births){ const ks=new Set([0]), eb=t=>{ const n=7.5625,d=2.75; if(t<1/d) return n*t*t; if(t<2/d){ t-=1.5/d; return n*t*t+0.75; } if(t<2.5/d){ t-=2.25/d; return n*t*t+0.9375; } t-=2.625/d; return n*t*t+0.984375; };
           for(const b of BN.births){ const tau=(A.p-b)/BN.dur; if(tau<0||tau>=1) continue; const h=BN.h*(1-eb(tau)), f=Math.floor(h); ks.add(f); ks.add(f+1); if(f>0) ks.add(f-1); }
           if(ks.size<=64){ const a=[...ks].sort((x,y)=>x-y), F=new Float32Array(64); a.forEach((v,i)=>F[i]=v); gl.uniform1fv(u.uBK,F); nk=a.length; } }
@@ -2749,7 +2779,7 @@ class Renderer{
 }
 
 // ================= PROCEDURAL ANIMATION =================
-const ANIM0={scoreMotion:'bounce',scoreLines:0.45,noteDrop:1.5,noteDir:'above',noteSpeed:1,shardMotion:'bounce',dropH:2.5,dropDir:'above',shardSpeed:1,dur:4,fps:30,inPct:0.72,out:'hold',outPct:0.28,order:'outward',dir:'auto',stagger:0.55,pacing:'equal',wipeAng:0,acx:0.5,acy:0.5,
+const ANIM0={scoreMotion:'bounce',scoreLines:0.45,notePause:0.08,noteDrop:1.5,noteDir:'above',noteSpeed:1,noteOverlap:'solid',shardMotion:'bounce',dropH:2.5,dropDir:'above',shardSpeed:1,dur:4,fps:30,inPct:0.72,out:'hold',outPct:0.28,order:'outward',dir:'auto',stagger:0.55,pacing:'equal',wipeAng:0,acx:0.5,acy:0.5,
   curve:[0.4,0,0.2,1],curveName:'smooth',outCurve:'smooth',cB:0,cP:1,wB:0.09,wP:0.14,round:0.8,character:true,reveal:'material',delay:0.05,bulge:0.35,
   light:'sunrise',lightAmt:28,cam:0.04,drift:0,glow:0,glowCol:'#ffd9a0',loop:true};
 const CURVES={linear:[0,0,1,1],smooth:[0.4,0,0.2,1],easeout:[0.16,1,0.3,1],easein:[0.7,0,0.84,0],snappy:[0.05,0.9,0.1,1],fsf:[0.1,0.75,0.9,0.25]};
@@ -2934,6 +2964,7 @@ function renderAnim(){
   const sc=el('div','subsec'); e.append(sc); const scl=el('h4'); scl.textContent='Wobbly Score (with Material reveal)'; scl.style.cssText=shl.style.cssText; sc.append(scl);
   ctlSeg(sc,'Score motion',[['bounce','Lines, then notes bounce in'],['none','Like other ink']],()=>A.scoreMotion||'bounce',v=>{A.scoreMotion=v;dirty();},true);
   ctlSlider(sc,'Time for the staff lines',()=>A.scoreLines??0.45,v=>{A.scoreLines=v;dirty();},0.15,0.85,0.01);
+  ctlSlider(sc,'Pause before the notes (below 0: notes start while the lines draw)',()=>A.notePause??0.08,v=>{A.notePause=v;dirty();},-0.8,0.5,0.01);
   ctlSlider(sc,'Note drop height',()=>A.noteDrop??1.5,v=>{A.noteDrop=v;dirty();},0.3,4,0.01);
   ctlSeg(sc,'Notes fall from',[['above','Above'],['below','Below'],['updown','Randomly above or below'],['left','Left'],['right','Right']],()=>A.noteDir||'above',v=>{A.noteDir=v;dirty();});
   ctlSlider(sc,'Note bounce speed',()=>A.noteSpeed??1,v=>{A.noteSpeed=v;dirty();},0.3,3,0.01);
