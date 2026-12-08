@@ -237,6 +237,11 @@ class Surface{
   h0At(x,y){ const xi=Math.round(x*this.q), yi=Math.round(y*this.q); if(xi<0||yi<0||xi>=this.w||yi>=this.h) return 0; return this.H0[yi*this.w+xi]; }
 }
 
+// an erased pixel forgets everything strokes remember about it, so what is drawn there afterwards renders as on blank paper:
+// which merged-outline / contour stroke owns it (CM, CL), White Gesture's shared coverage (WM...), Gothic Filigree's chrome web (FG),
+// the ink last laid there (EI, EV) and, while animating, its stack of ink layers (IKB) -- otherwise erased ink comes back mid-animation
+function eraseMemo(S,i){ if(S.CM&&i<S.CM.length){ S.CM[i]=0; S.CL[i]=0; } if(S.WM&&i<S.WM.length){ S.WM[i]=0; S.WF[i]=0; S.WB[i]=0; S.WS[i]=0; } if(S.FG&&i<S.FG.length) S.FG[i]=1e9;
+  if(S.EI&&i<S.EI.length){ S.EI[i]=0; S.EV[i]=0; } if(S.IKB&&S.IKB.length===S.H.length*IKK){ const b=i*IKK; for(let k=0;k<IKK;k++) S.IKB[b+k]=-1; } }
 // write one pixel. modes: 0 max, 1 smooth-vs-H0, 2 press(deboss), 3 ink, 4 erase
 function layerSwap(S,i,o,bt){
   const e=S.E[i];
@@ -292,7 +297,7 @@ function put(S,i,val,o,qq,xd,yd,bt){
       if(v<=X[j+1]&&same) return;
       if(S.anim) layerSwap(S,i,o,bt);
       X[j+1]=Math.max(v, same?X[j+1]:0); T[j]=o.c[0];T[j+1]=o.c[1];T[j+2]=o.c[2];T[j+3]=o.mat; return; }
-    case 4: { const f=sstep(1,o.hard==null?0.6:o.hard,qq); H[i]=cur*(1-f); if(f>0.5){ const j=i*4; S.T[j+3]=0; S.X[j+1]=0; if(S.anim){ S.B[i*2+1]=-1; S.Hu[i]=0; } } return; }
+    case 4: { const f=sstep(1,o.hard==null?0.6:o.hard,qq); H[i]=cur*(1-f); if(f>0.5){ const j=i*4; S.T[j+3]=0; S.X[j+1]=0; if(S.anim){ S.B[i*2+1]=-1; S.Hu[i]=0; } eraseMemo(S,i); } return; }
   }
   if(S.anim) layerSwap(S,i,o,bt);
   H[i]=nv; if(o.sk) S.SU[i]=o._u;
