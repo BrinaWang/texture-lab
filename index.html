@@ -1274,6 +1274,7 @@ function mergeFlush(ctx,c,f){ const S=ctx.S, q=S.q, n=S.H.length, A=c.d.an||NOAN
     if(lwp>0&&!(merge&&cm&&cm!==me)){ let a=clamp(lwp*0.5+0.5-Math.abs(sp-off),0,1);
       if(dbl) a=Math.max(a,clamp(lwp*0.5+0.5-Math.abs(sp-off-dbl),0,1));
       if(inner) a=Math.max(a,(f.innerA||1)*clamp(lwp*0.45+0.5-Math.abs(sp+inner),0,1));
+      if(f.lineMod) a=f.lineMod(a,x,y);
       if(a>0.004){ inkPx(S,i,oL,f.line,a,x,y,bt); CL[i]=me; } }
     if(ca>0.5&&!cm) CM[i]=me; }); }
 function eyeCarve(S,x,y,a,ea,eb){ const ca=Math.cos(a), sa=Math.sin(a);
@@ -2161,6 +2162,183 @@ defBrush({polish:0,id:'score',name:'Wobbly Score',desc:'Hand-inked sheet music t
       BN.min=Math.min(BN.min,nS); BN.max=Math.max(BN.max,nS+nW+0.03/nsp);
       let ri=0; rng=()=>ri<rec.length?rec[ri++]:c.rng(); dry=false; pid=0; TB=btL; cur=o; }
     body(); }});
+
+// ---- Lettering brushes from four references: pencil swash, thorn script, halftone scroll, voyeur lace ----
+// broad-nib width: thick across the nib angle, hairline along it
+const nibF=(c,j,ang,min)=>min+(1-min)*Math.abs(Math.sin(tanAt(c,j)-ang));
+function nibSeg(ctx,c,i,o,deg,min,rm){ const a=deg*Math.PI/180, f0=nibF(c,i-1,a,min), f1=nibF(c,i,a,min), p0=c.pts[i-1], p1=c.pts[i], du=Math.max(1e-6,p1.u-p0.u);
+  o.rf=u=>f0+(f1-f0)*clamp((u-p0.u)/du,0,1); ropeSeg(ctx,c,i,o,false,rm||1); }
+// a stroke end: maybe a curling swash, maybe a round ball terminal at its tip (both merged into the stroke's field)
+function swashEnd(ctx,c,j,dir,curlP,ballP,curl){ const P=ctx.P, R=P.size*0.5, rng=c.rng, p=c.pts[j], ang=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI, rc=rng(), side=rng()<0.5?1:-1, rL=rng(), rb=rng(), rbs=rng();
+  let tx=p.x, ty=p.y, tu=p.u;
+  if(rc<curlP){ const L=R*(3.5+4.5*rL), pts=curlPath(p.x,p.y,ang,L,side,curl,Math.max(p.r*0.55,R*0.14),R*0.12,16); sdfPath(ctx.S,pts,p.u,L*0.4*dir,c.d.o); const e=pts[pts.length-1]; tx=e.x; ty=e.y; tu=p.u+L*0.4*dir; }
+  if(rb<ballP){ const b={x:tx,y:ty,r:R*(0.32+0.25*rbs),u:tu,base:0}; rope(ctx.S,b,b,Object.assign({},c.d.o,{sk:R*0.3})); } }
+function nibEnds(ctx,c,i,curlP,ballP,curl){ if(i===1) swashEnd(ctx,c,0,-1,curlP*0.7,ballP,curl); if(c.final&&i===c.pts.length-1) swashEnd(ctx,c,c.pts.length-1,1,curlP,ballP,curl); }
+const mixC=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+
+// 38 Pencil Swash — hand-drawn pencil lettering (filled swash or engraved scroll): sketchy graphite outline, warm halo, haze, ball ends, compass stars
+function swStar(ctx,c,x,y,rad,rot,o,col){ const S=ctx.S, dk=col, lt=mixC(col,[150,150,190],0.45), mid=mixC(col,[90,90,130],0.2), N=8;
+  for(let k=0;k<N;k++){ const a=rot+k*Math.PI*2/N, L=rad*(k%2?0.55:1), w=Math.PI/N, tip={x:x+Math.cos(a)*L,y:y+Math.sin(a)*L},
+      vl={x:x+Math.cos(a-w)*rad*0.2,y:y+Math.sin(a-w)*rad*0.2}, vr={x:x+Math.cos(a+w)*rad*0.2,y:y+Math.sin(a+w)*rad*0.2}, ce={x,y};
+    // each spike in two facets, one lit and one in shade, for the cut-metal look
+    inkConvex(S,[ce,vl,tip],(i,px,py,cov)=>inkPx(S,i,o,(k%2?mid:dk),cov,px,py,o.bt0||0)); inkConvex(S,[ce,tip,vr],(i,px,py,cov)=>inkPx(S,i,o,(k%2?dk:lt),cov,px,py,o.bt0||0)); }
+  const sp={x,y,r:rad*0.07,u:0,base:0}; inkConvex(S,[0,1,2,3,4,5].map(k=>({x:x+Math.cos(k*1.047)*rad*0.08,y:y+Math.sin(k*1.047)*rad*0.08})),(i,px,py,cov)=>inkPx(S,i,o,[214,170,196],cov,px,py,o.bt0||0)); }
+// the pencil/scroll brush: shared by Pencil Swash and the old Halftone Scroll id (kept, hidden, so saved drawings still open)
+const SWASH_FN={
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.o={mode:6,reach:Math.max(2,P.lineW*2.6+2.5+P.haze*P.hazeW*R)}; c.d.an=AB(ctx,c,3);
+    c.d.oF=mkInk(c.d.an); c.d.oH=mkInk(c.d.an); c.d.oL=mkInk(c.d.an); c.d.oW=mkInk(c.d.an); },
+  seg(ctx,c,i){ const P=ctx.P; nibSeg(ctx,c,i,c.d.o,P.nib,P.contrast); nibEnds(ctx,c,i,P.curls,P.balls,P.style==='scroll'?2.2:1.6); },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, W=S.w, Hh=S.h, n=S.H.length, G=S.G, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, scroll=P.style==='scroll', merge=!scroll&&P.merge!==false;
+    if(!S.CM||S.CM.length!==n){ S.CM=new Int32Array(n); S.CL=new Int32Array(n); } const CM=S.CM, CL=S.CL, me=cmId(ctx,c);
+    const fc=cOf(P), lc=hex2rgb(P.line), pc=hex2rgb(P.paper), wc=hex2rgb(P.warmColor||'#a8703c'), sk=P.sketch, lw=P.lineW>0?Math.max(0.6,P.lineW*q):0, sd=(ctx.st.seed%97)*1.7,
+      hz=P.haze, hw=Math.max(0.5,P.hazeW*R*q), gc=[70,68,76], scr=P.screen, fd=P.fade||0, hc=Math.cos((P.hatch||45)*Math.PI/180), hs=Math.sin((P.hatch||45)*Math.PI/180), hsp=Math.max(2.4,2.2*q), cell=Math.max(2.2,P.dot*1.6*Math.max(1,lw)), K=0.70710678, gap=Math.max(lw*1.6,lw*2.4*P.gap), nl=scroll?Math.round(P.lines):0, LX=-0.6, LY=-0.8;
+    // printed through a 45 degree dot screen (Dot screen strength): darker ink makes bigger dots
+    const scrA=(a,x,y)=>{ if(scr<=0||a<=0) return a; const u=(x+y)*K/cell, v=(x-y)*K/cell, fx=u-Math.floor(u)-0.5, fy=v-Math.floor(v)-0.5, d=Math.hypot(fx,fy)*cell, rd=cell*0.74*Math.sqrt(a)*(0.85+0.3*hash2(Math.floor(u)+sd,Math.floor(v))); return a*(1-scr)+scr*clamp(rd-d+0.5,0,1); };
+    // the paper's tooth: how much graphite catches at each pixel
+    const tooth=(x,y)=>1-sk*(0.42*hash2(x*1.31+sd,y*0.77)+0.33*sstep(0,0.4,nz(x*0.35+sd,y*0.35)));
+    sdfEach(S,(i,x,y)=>{ const sp=G[i]*q+0.7*sk*q*nz(x/q*0.12+sd,y/q*0.12), bt=an&&bf?bf(S.GU[i]):0, cm=CM[i], fa=clamp(0.5-sp,0,1);
+      if(merge&&fa>0.5&&CL[i]&&CL[i]!==me){ if(an) layerSwap(S,i,{eid:A.eid,beh:A.beh},bt); const j=i*4; S.T[j+3]=0; S.X[j+1]=0; if(S.EI) S.EI[i]=0; CL[i]=0; }
+      // which way this bit of edge faces: +1 = away from a top-left light (the shadow side, where the pencil presses harder)
+      const gx=(x>0&&x<W-1&&G[i-1]<1e8&&G[i+1]<1e8)?G[i+1]-G[i-1]:0, gy=(y>0&&y<Hh-1&&G[i-W]<1e8&&G[i+W]<1e8)?G[i+W]-G[i-W]:0, gl=Math.hypot(gx,gy)||1, sh=clamp(-(gx*LX+gy*LY)/gl,-1,1), shp=Math.max(0,sh);
+      if(hz>0&&sp>lw){ const d=Math.exp(-sp/(hw*0.45))*(0.55+0.45*sstep(-0.3,0.35,nz(x/(R*q*0.5)+sd,y/(R*q*0.5))));
+        if(hash2(x+sd*3,y-sd)<hz*0.55*d) inkPx(S,i,c.d.oH,gc,scrA(0.35+0.5*hash2(y,x),x,y),x,y,bt); }
+      if(fa>0){ if(scroll){ inkPx(S,i,c.d.oF,pc,fa,x,y,bt); let a=0;
+          for(let k=1;k<=nl;k++){ const off=k*gap+lw*0.5, la=clamp(lw*0.42+0.5-Math.abs(sp+off),0,1)*0.85; if(la>a) a=la; if(-sp<off-lw) break; }
+          if(P.tone>0) a=Math.max(a,P.tone*0.5*fa*(0.6+0.4*nz(x/(cell*3)+sd,y/(cell*3)))); a*=tooth(x,y); if(a>0.004) inkPx(S,i,c.d.oL,lc,scrA(a,x,y),x,y,bt); }
+        else { const nn=nz(x/(R*q*0.35)+sd,y/(R*q*0.35)), h=hash2(x*1.7+sd,y*1.3), shade=sstep(-R*q*0.6,0,sp)*(0.3+0.7*shp);
+          let col=mixC(fc,[255,250,250],0.12*(nn+0.3)); col=mixC(col,[62,40,56],0.42*shade);
+          if(h>1-0.09*P.glitter) col=mixC(col,[255,245,255],0.55); else if(h<0.07*P.glitter) col=mixC(col,[70,50,70],0.45);
+          const h2=hash2(x*0.53-sd,y*1.71+sd); col=mixC(col,h2>0.5?[250,244,240]:[60,44,58],0.36*sk*Math.abs(h2-0.5)*2); // pencil speckle
+          // fade: the fill thins out to the pencil strokes that laid it down -- short hatching along one angle, caught by the paper's tooth
+          let al=fa*(1-0.32*sk*hash2(y*0.9+sd,x*1.1)); if(fd>0){ const an2=Math.atan2(hs,hc)+0.4*nz(x*0.004+sd,y*0.004), cA=Math.cos(an2), sA=Math.sin(an2), along=x*sA-y*cA,
+              hv=(x*cA+y*sA)/hsp+0.6*nz(x*0.02+sd,y*0.02), li=Math.floor(hv), dash=0.35+0.65*sstep(-0.1,0.3,nz(along/(hsp*6)+li*1.37+sd,li*0.91)),
+              pm=sstep(0.3,0.85,0.5+0.5*Math.sin(hv*6.2832))*dash*(0.55+0.45*hash2(li*3.1+sd,Math.floor(along/(hsp*9)))), gs=sstep(0.55,0.95,hash2(x*0.83+sd,y*1.27))*0.5,
+              pa=Math.max(pm,gs)*tooth(x,y);
+            al*=1-fd*(0.92-0.92*pa); col=mixC(col,[66,44,62],0.5*fd*pa); }
+          inkPx(S,i,c.d.oF,col,scrA(al,x,y),x,y,bt); } }
+      if(lw>0&&!(merge&&cm&&cm!==me)){
+        // sketchy graphite outline: heavy and dark on the shadow side, fine on the lit side, with a faint broken second pass just outside
+        const w=lw*(0.7+0.9*shp+0.3*nz(x*0.05+sd,y*0.05)), c0=-w*0.3; let a=clamp(w*0.5+0.5-Math.abs(sp-c0),0,1)*(0.82+0.18*shp);
+        if(sk>0){ const o2=lw*(1.3+0.9*nz(x*0.03-sd,y*0.03)), a2=0.5*sk*clamp(lw*0.3+0.5-Math.abs(sp-o2),0,1)*sstep(-0.05,0.25,nz(x*0.06+sd*2,y*0.06)); if(a2>a) a=a2; }
+        a*=tooth(x,y)*(1-sk*0.25*hash2(x*2.3-sd,y*1.9))*(1-0.3*fd); if(a>0.004){ inkPx(S,i,c.d.oL,lc,scrA(a,x,y),x,y,bt); CL[i]=me; }
+        // a warm second colour just outside the line, a little out of register
+        if(P.warm>0){ const ww=clamp(lw*0.4+0.5-Math.abs(sp-(c0+w*0.5+lw*0.65)),0,1)*P.warm*0.6*tooth(x+5,y+3); if(ww>0.01) inkPx(S,i,c.d.oW,wc,scrA(ww,x,y),x,y,bt); } }
+      if(fa>0.5&&!cm) CM[i]=me; }); },
+  end(ctx,c){ const S=ctx.S, P=ctx.P, R=P.size*0.5, rng=c.rng; if(P.stars<=0||!c.pts.length) return; const n=Math.round(P.stars*c.total/(R*9)+(rng()<P.stars?0.6:0)), sc=hex2rgb(P.starColor);
+    for(let k=0;k<n;k++){ const j=Math.floor(rng()*c.pts.length), p=c.pts[j], a=tanAt(c,j)+(rng()<0.5?1:-1)*Math.PI/2, off=R*(1.3+1.6*rng()), rad=R*(0.9+2.2*rng()*rng()), rot=rng()*0.8;
+      const o=mkInk(AP(ctx,c,p.u,0.05,1)); o.bt0=S.anim?(o.birth||0):0; swStar(ctx,c,p.x+Math.cos(a)*off,p.y+Math.sin(a)*off,rad,rot,o,sc); } } };
+const SWASH_UI=[{k:'style',l:'Style',t:'s',o:[['fill','Filled swash'],['scroll','Engraved scroll (nested lines)']]},
+  {k:'color',l:'Fill colour',t:'c',sw:['#b48aa6','#c9a3b9','#8f6f9c','#d8b4a0','#9fb3c8','#e8e0d0']},{k:'line',l:'Pencil line colour',t:'c',sw:['#2b2026','#111111','#4a2a3a','#b07aa0','#ffffff']},{k:'paper',l:'Inside colour (scroll)',t:'c',sw:['#f1ead8','#e7e6e1','#ffffff','#111111']},
+  {k:'fade',l:'Fade (see the pencil strokes in the fill)',t:'r',min:0,max:1,st:.01},{k:'hatch',l:'Pencil stroke angle',t:'r',min:0,max:180,st:1},{k:'lineW',l:'Pencil line width',t:'r',min:0,max:5,st:.05},{k:'sketch',l:'Sketchiness (grain, wobble, second pass)',t:'r',min:0,max:1,st:.01},{k:'warm',l:'Warm offset halo',t:'r',min:0,max:1,st:.01},{k:'warmColor',l:'Halo colour',t:'c',sw:['#a8703c','#c4824a','#7a5a9a','#d05a7a']},
+  {k:'nib',l:'Nib angle',t:'r',min:0,max:180,st:1},{k:'contrast',l:'Hairline thickness (thin parts)',t:'r',min:0.05,max:1,st:.01},{k:'glitter',l:'Glitter in the fill',t:'r',min:0,max:1,st:.01},
+  {k:'lines',l:'Lines inside (scroll)',t:'r',min:0,max:6,st:1},{k:'gap',l:'Line spacing (scroll)',t:'r',min:0.4,max:3,st:.01},{k:'tone',l:'Grey between lines (scroll)',t:'r',min:0,max:1,st:.01},
+  {k:'screen',l:'Halftone dot screen',t:'r',min:0,max:1,st:.01},{k:'dot',l:'Dot size',t:'r',min:0.4,max:4,st:.01},
+  {k:'haze',l:'Graphite haze',t:'r',min:0,max:1,st:.01},{k:'hazeW',l:'Haze spread',t:'r',min:0.3,max:4,st:.01},{k:'curls',l:'Curled swash ends',t:'r',min:0,max:1,st:.01},{k:'balls',l:'Ball terminals',t:'r',min:0,max:1,st:.01},
+  {k:'stars',l:'Compass stars',t:'r',min:0,max:1,st:.01},{k:'starColor',l:'Star colour',t:'c',sw:['#1f2140','#111111','#5a2340','#c9a3b9']},{k:'merge',l:'Merge outlines where strokes meet (filled)',t:'b'}];
+const SWASH_D={style:'fill',size:40,color:'#a8829c',line:'#261c22',paper:'#f1ead8',warmColor:'#8a5a34',lineW:3,sketch:0.65,warm:0.25,fade:0.3,hatch:45,nib:40,contrast:0.2,glitter:0.7,lines:2,gap:1,tone:0,screen:0,dot:1,
+  haze:0.5,hazeW:1.8,curls:0.7,balls:0.7,stars:0.25,starColor:'#1f2140',merge:true,pressure:0.5,smooth:0.6,taperIn:0.3,taperOut:0.45};
+defBrush(Object.assign({polish:0,id:'swash',name:'Pencil Swash',desc:'Hand-drawn pencil lettering: a filled glittery swash or an engraved scroll of nested lines, with a sketchy graphite outline (heavy on the shadow side, a warm offset halo), haze, ball ends, compass stars and an optional halftone dot screen.',
+  defaults:Object.assign({},SWASH_D), scene:{bg:'#f1ead8',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.06}, ui:SWASH_UI},SWASH_FN));
+defBrush(Object.assign({polish:0,id:'scroll',name:'Halftone Scroll',hidden:true,desc:'Pencil Swash in its engraved-scroll style, printed through a dot screen.',
+  defaults:Object.assign({},SWASH_D,{style:'scroll',size:30,line:'#1a1a1a',paper:'#e7e6e1',lineW:1.6,sketch:0.2,warm:0,lines:3,screen:0.9,tone:0.2,haze:0,curls:0.75,balls:0,stars:0,contrast:0.3,nib:30,taperIn:0.3,taperOut:0.35}),
+  scene:{bg:'#e7e6e1',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.05}, ui:SWASH_UI},SWASH_FN));
+
+// 39 Thorn Script — black marker calligraphy: ink that fades smoothly where the stroke thins or the pen runs dry, soft grainy edges, small thorns, curls and blobs
+defBrush({polish:0,id:'thorn',name:'Thorn Script',desc:'Grainy black marker calligraphy whose ink fades smoothly to grey in thin strokes and as the pen runs dry, with soft speckled edges, small thorns along the strokes, curls and blob ends.',
+  defaults:{size:28,color:'#2a2625',nib:35,contrast:0.3,thorns:0.6,thornSize:1,knots:0.7,fade:0.5,thinFade:0.7,depth:0.6,pool:0.5,mottle:0.5,cluster:0.6,ring:0.5,skip:0.35,barbs:0.5,fuzz:0.8,grain:0.5,overlap:1,ink:1,curls:0.5,balls:0.5,pressure:0.6,smooth:0.6,taperIn:0.25,taperOut:0.35},
+  scene:{bg:'#e3eae8',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.3},
+  ui:[{k:'color',l:'Ink colour',t:'c',sw:['#2a2625','#3a1418','#1d2a44','#4a3b2a','#f2efe8']},{k:'nib',l:'Nib angle',t:'r',min:0,max:180,st:1},{k:'contrast',l:'Hairline thickness (thin parts)',t:'r',min:0.05,max:1,st:.01},
+    {k:'thinFade',l:'Thin strokes fade to grey',t:'r',min:0,max:1,st:.01},{k:'ink',l:'Ink load (less ink: sparser specks)',t:'r',min:0.05,max:1,st:.01},{k:'overlap',l:'Overlaps darken (0: one even ink)',t:'r',min:0,max:1,st:1},{k:'fade',l:'Pen running dry along the stroke',t:'r',min:0,max:1,st:.01},{k:'depth',l:'Ink depth (heavy parts near-black)',t:'r',min:0,max:1,st:.01},{k:'pool',l:'Pool at stroke start',t:'r',min:0,max:1,st:.01},{k:'mottle',l:'Cloudy ink',t:'r',min:0,max:1,st:.01},{k:'fuzz',l:'Soft edge',t:'r',min:0,max:1,st:.01},{k:'grain',l:'Grain',t:'r',min:0,max:1,st:.01},
+    {k:'thorns',l:'Thorns',t:'r',min:0,max:1,st:.01},{k:'thornSize',l:'Thorn size',t:'r',min:0.3,max:3,st:.01},{k:'knots',l:'Stem swells at thorns, tapers between',t:'r',min:0,max:1,st:.01},{k:'cluster',l:'Thorns in clusters (both sides of a knot)',t:'r',min:0,max:1,st:.01},{k:'barbs',l:'Barbed tips at stroke ends',t:'r',min:0,max:1,st:.01},{k:'ring',l:'Ink dries darker at the rim of blobs',t:'r',min:0,max:1,st:.01},{k:'skip',l:'Pen skips (speckled stretches)',t:'r',min:0,max:1,st:.01},{k:'curls',l:'Curled ends',t:'r',min:0,max:1,st:.01},{k:'balls',l:'Blob ends',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.fz=0.4+1.65*P.fuzz; c.d.o={mode:6,reach:c.d.fz*1.5+1}; c.d.an=AB(ctx,c,3); c.d.oF=mkInk(c.d.an); if(P.overlap<0.5){ const S=ctx.S, m=S.thornIid||(S.thornIid={}); if(!m[P.color]) m[P.color]=++INKID; c.d.oF.iid=m[P.color]; } // one ink per colour: overlaps don't stack
+    c.d.th=[]; c.d.tn=R*(1.5+3*c.rng()); c.d.ts=c.rng()<0.5?1:-1; c.d.ti=0; c.d.ru=[0,R]; },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, S=ctx.S, rng=c.rng, p0=c.pts[i-1], p1=c.pts[i], th=c.d.th, sig=R*0.85, kn=P.thorns>0?P.knots:0;
+    // thorn positions are laid out a little ahead of the pen, so the stem can already swell toward the next one
+    while(P.thorns>0&&c.d.tn<p1.u+sig*3){ th.push({u:c.d.tn,side:(c.d.ts=-c.d.ts)*(rng()<0.25?-1:1),a:0.3+0.3*rng(),L:0.55+0.35*rng(),hook:(rng()-0.5)*0.8,done:false}); c.d.tn+=R*(4+7*rng())/Math.max(0.15,P.thorns); }
+    const knot=u=>{ if(kn<=0) return 1; let m=0; for(let k=Math.max(0,c.d.ti-2);k<th.length;k++){ const d=(u-th[k].u)/sig; if(d<-3) break; if(d<3) m=Math.max(m,Math.exp(-d*d)); } return (1-0.32*kn)+0.62*kn*m; };
+    const a=P.nib*Math.PI/180, f0=nibF(c,i-1,a,P.contrast), f1=nibF(c,i,a,P.contrast), du=Math.max(1e-6,p1.u-p0.u), nf=u=>f0+(f1-f0)*clamp((u-p0.u)/du,0,1);
+    c.d.o.rf=u=>nf(u)*knot(u); ropeSeg(ctx,c,i,c.d.o,false,1); const rf=c.d.o.rf;
+    c.d.ru.push(p1.u,Math.max(0.3,rp(ctx,c,i).r*taperF(P,p1.u,c.total)*rf(p1.u))); // the stroke's width along its length, for the ink density
+    for(let k=c.d.ti;k<th.length;k++){ const T=th[k]; if(T.u>p1.u) break; if(T.done) continue; T.done=true; c.d.ti=k;
+      const u=T.u, t=clamp((u-p0.u)/du,0,1), x=p0.x+(p1.x-p0.x)*t, y=p0.y+(p1.y-p0.y)*t, r=Math.max(0.4,(p0.r+(p1.r-p0.r)*t)*taperF(P,u,c.total)*rf(u)),
+        ta=Math.atan2(p1.y-p0.y,p1.x-p0.x), cl=P.cluster==null?0.6:P.cluster;
+      // a knot throws one to three short sharp barbs: the main one, often one on the other side, sometimes a small extra beside the first
+      const barbs=[[T.side,T.a,T.L,T.hook]]; if(rng()<cl) barbs.push([-T.side,0.2+0.4*rng(),T.L*(0.6+0.35*rng()),(rng()-0.5)*0.8]); if(rng()<cl*0.4) barbs.push([T.side,-0.25-0.3*rng(),T.L*(0.45+0.3*rng()),(rng()-0.5)*0.6]);
+      for(const [side,aa0,Lf,hook] of barbs){ const ang=ta+side*(Math.PI/2-aa0), L=R*P.thornSize*Lf*1.25, wb=Math.max(0.6,R*0.4*P.thornSize*(0.75+0.5*Lf)), N=10, pts=[];
+        // a rose thorn: wide where it leaves the stem, flanks curving in to a sharp, slightly hooked point
+        let px=x+Math.cos(ang)*r*0.5, py=y+Math.sin(ang)*r*0.5, aa=ang; const st=(L+r*0.5)/N;
+        for(let j=0;j<=N;j++){ const tt=j/N; pts.push({x:px,y:py,r:Math.max(0.1,wb*Math.pow(1-tt,1.8)),t:tt}); aa+=side*hook*0.12; px+=Math.cos(aa)*st; py+=Math.sin(aa)*st; }
+        sdfPath(S,pts,u,0,Object.assign({},c.d.o,{sk:wb*0.45})); } }
+    if((P.barbs||0)>0&&c.final&&i===c.pts.length-1) for(const [j,dir] of [[c.pts.length-1,1],[0,-1]]){ if(rng()>P.barbs*(dir>0?1:0.5)) continue; const p=c.pts[j], a0=dir>0?tanAt(c,j):tanAt(c,1)+Math.PI, sd2=rng()<0.5?1:-1,
+        ang=a0+Math.PI-sd2*(0.5+0.4*rng()), L=R*P.thornSize*(0.35+0.25*rng()), wb=Math.max(0.5,R*0.22*P.thornSize), N=8, pts=[]; let px=p.x, py=p.y;   // a tiny hooked barb flicked back off the tip
+      for(let k=0;k<=N;k++){ const tt=k/N; pts.push({x:px,y:py,r:Math.max(0.1,wb*Math.pow(1-tt,1.6)),t:tt}); px+=Math.cos(ang)*L/N; py+=Math.sin(ang)*L/N; } sdfPath(S,pts,p.u,0,Object.assign({},c.d.o,{sk:wb*0.4})); }
+    nibEnds(ctx,c,i,P.curls,P.balls,1.4); },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, fz=Math.max(0.6,c.d.fz*q), ic=cOf(P), sd=(ctx.st.seed%97)*1.9, ru=c.d.ru, nr=ru.length/2, gr=P.grain;
+    const rAt=u=>{ let lo=0, hi=nr-1; if(u<=ru[0]) return ru[1]; if(u>=ru[2*hi]) return ru[2*hi+1]; while(hi-lo>1){ const m=(lo+hi)>>1; if(ru[2*m]<=u) lo=m; else hi=m; } const t=(u-ru[2*lo])/Math.max(1e-6,ru[2*hi]-ru[2*lo]); return ru[2*lo+1]+(ru[2*hi+1]-ru[2*lo+1])*t; };
+    sdfEach(S,(i,x,y)=>{ const sp=S.G[i]*q; if(sp>fz*1.5+0.5) return; const u=S.GU[i], bt=an&&bf?bf(u):0;
+      // ink density: thin parts carry less ink, and the pen slowly runs dry along the stroke (both fade smoothly, no patches)
+      // ink density: thin parts carry less ink, the pen runs dry over a letter or two, and the ink lies in soft clouds
+      const r=rAt(u), rr=r/R, thin=sstep(0.08,0.75,rr), mo=P.mottle==null?0.5:P.mottle,
+        dens=(P.ink==null?1:P.ink)*(1-P.thinFade*0.62*(1-thin))*(1-P.fade*0.5*sstep(R*3,R*28,u))*(1-mo*0.22*(0.5+0.5*nz(x/(R*q*0.45)+sd,y/(R*q*0.45))))
+          *(1-(P.skip||0)*0.75*sstep(0.12,0.42,nz(u/(R*5)+sd*3,sd*0.7)))   // the pen skips: short stretches go speckled
+          *(1-(P.ring||0)*0.55*sstep(0.35,0.85,(-sp)/Math.max(1,r*q))*sstep(1.3,1.9,rr));  // a big blob dries darker at its rim, lighter in the middle
+      // depth: where ink gathers (the start of a stroke, the heaviest parts) it pools near-black
+      const dp=clamp((P.depth==null?0.6:P.depth)*sstep(0.45,1.05,rr)+(P.pool==null?0.5:P.pool)*Math.exp(-u/(R*2.5)),0,1), col0=dp>0?mixC(ic,[16,14,14],dp*0.75):ic;
+      // soft edge: coverage ramps over a few pixels, and the paper's grain breaks the ramp (and the fainter ink) into speckle
+      const e=sp/fz, cv=e<0?clamp(0.5-e*1.1,0,1):clamp(0.5-e*0.5,0,1)*clamp(0.5-e*0.5,0,1)*2, tgt=cv*sstep(0.04,0.86,dens), h=hash2(x*1.13+sd,y*0.87-sd), gb=0.35+0.6*gr, a=(tgt*(1-gb)+gb*(h<tgt?1:0))*(1-0.5*gr*hash2(x*0.61-sd,y*1.43)); // dense ink stays solid, thin ink breaks into specks // a long speckled tail outside, the ink itself grainy
+      if(a>0.004) inkPx(S,i,c.d.oF,col0,a,x,y,bt); }); }});
+
+// 40 Voyeur Flourish — pointed-pen flourishes: a crisp swelling line that tapers to needle points; with an offset outline echo, or melted into lace
+defBrush({polish:0,id:'voyeur',name:'Voyeur Flourish',desc:'Pointed-pen flourishes: a crisp black line that swells and tapers to needle points. Add a thin offset outline echo behind it, or melt it so the hairlines become broken double lines and the heavy parts turn into lace full of oval holes.',
+  defaults:{size:9,color:'#111111',style:'ink',nib:35,contrast:0.12,echo:2.4,echoColor:'#6a6a6a',melt:3,blend:1,fuse:true,holes:0.75,holeSize:0,stipple:1,bevel:1,light:225,spikes:0.4,dotted:0.5,pressure:0.6,smooth:0.85,taperIn:0.7,taperOut:0.8},
+  scene:{bg:'#ece5d5',bgType:0,shadowStr:0,ao:0,micro:0,grain:0.03},
+  ui:[{k:'style',l:'Style',t:'s',o:[['ink','Pointed pen'],['echo','Pen + outline echo'],['melt','Embossed glass stencil']]},{k:'color',l:'Ink colour',t:'c',sw:['#111111','#3b3b3b','#4a1f2a','#1d2a44']},
+    {k:'nib',l:'Nib angle',t:'r',min:0,max:180,st:1},{k:'contrast',l:'Hairline thickness (thin parts)',t:'r',min:0.03,max:1,st:.01},
+    {k:'echo',l:'Outline echo offset',t:'r',min:0,max:3,st:.01},{k:'echoColor',l:'Echo colour',t:'c',sw:['#444444','#111111','#8a8a8a','#4a1f2a']},
+    {k:'melt',l:'Melt width',t:'r',min:1,max:5,st:.01},{k:'blend',l:'Melt blend (how strokes flow together)',t:'r',min:0,max:1.5,st:.01},{k:'fuse',l:'Fuse overlapping strokes into one stencil',t:'b'},{k:'holes',l:'Holes',t:'r',min:0,max:1,st:.01},{k:'holeSize',l:'Hole size (0 = follow the stroke)',t:'r',min:0,max:30,st:.1},{k:'stipple',l:'Bevel shading',t:'r',min:0,max:1,st:.01},{k:'bevel',l:'Bevel width',t:'r',min:0.2,max:3,st:.01},{k:'light',l:'Light direction',t:'r',min:0,max:360,st:1},{k:'spikes',l:'Spikes',t:'r',min:0,max:1,st:.01},{k:'dotted',l:'Broken hairlines (melt)',t:'r',min:0,max:1,st:.01}],
+  start(ctx,c){ const P=ctx.P, R=P.size*0.5; sdfBegin(ctx.S); c.d.eo=P.style==='echo'?P.echo*Math.max(2,R*1.6):0; c.d.o={mode:6,reach:Math.max(1.5,c.d.eo+R*0.9+2)}; c.d.an=AB(ctx,c,3);
+    c.d.oF=mkInk(c.d.an); c.d.oP=mkInk(c.d.an); c.d.oE=mkInk(c.d.an); c.d.ns=R*(3+4*c.rng()); },
+  seg(ctx,c,i){ const P=ctx.P, R=P.size*0.5, S=ctx.S, rng=c.rng, melt=P.style==='melt';
+    if(melt){ c.d.o.sk=R*0.9*(P.blend==null?1:P.blend); nibSeg(ctx,c,i,c.d.o,P.nib,P.contrast,1); const f=c.d.o.rf, m=P.melt; // heavy parts swell into the melt, hairlines stay a narrow ribbon
+      c.d.o.rf=null; const p0=c.pts[i-1], p1=c.pts[i], g=u=>{ const v=f(u); return v*(1+(m-1)*sstep(0.35,0.85,v))+0.35*clamp(m-1,0,1); }; c.d.o.rf=g; ropeSeg(ctx,c,i,c.d.o,false,1); }
+    else nibSeg(ctx,c,i,c.d.o,P.nib,P.contrast,1);
+    if(melt&&P.spikes>0){ const p0=c.pts[i-1], p1=c.pts[i], rf=c.d.o.rf; let guard=0;
+      while(c.d.ns<p1.u&&guard++<10){ const u=c.d.ns, t=clamp((u-p0.u)/Math.max(1e-6,p1.u-p0.u),0,1), x=p0.x+(p1.x-p0.x)*t, y=p0.y+(p1.y-p0.y)*t, r=(p0.r+(p1.r-p0.r)*t)*(rf?rf(u):1);
+          c.d.ns+=R*(3+6*rng())/Math.max(0.15,P.spikes); if(r<R*0.9) continue; // spikes only grow from the heavy, melted parts
+          const ta=Math.atan2(p1.y-p0.y,p1.x-p0.x), side=rng()<0.5?1:-1, ang=ta+side*(Math.PI/2+(rng()-0.5)*1.2), L=R*(1.5+3*rng()*rng());
+          sdfPath(S,curlPath(x+Math.cos(ang)*r*0.5,y+Math.sin(ang)*r*0.5,ang,L+r*0.5,rng()<0.5?1:-1,0.25,R*0.35,0.12,8),u,0,Object.assign({},c.d.o,{sk:R*0.5})); } } },
+  flush(ctx,c){ const S=ctx.S, P=ctx.P, q=S.q, R=P.size*0.5, W=S.w, Hh=S.h, G=S.G, A=c.d.an||NOANIM, bf=A.bf, an=S.anim, ic=cOf(P), st=P.style, sd=(ctx.st.seed%97)*1.3, bg=hex2rgb((ctx.scene&&ctx.scene.bg)||'#ece5d5');
+    if(st!=='melt'){ const eo=c.d.eo*q, ex=Math.round(eo*0.8), ey=Math.round(eo*0.55), ec=hex2rgb(P.echoColor), lw=Math.max(0.6,0.7*q), inf=Math.max(1.5,R*0.8*q);
+      sdfEach(S,(i,x,y)=>{ const bt=an&&bf?bf(S.GU[i]):0;
+        // the echo: the outline of a slightly fattened copy of the stroke (a thin double line), shifted down and right, under the ink
+        if(eo>0){ const xx=x-ex, yy=y-ey; if(xx>=0&&yy>=0&&xx<W&&yy<Hh){ const g=G[yy*W+xx]; if(g<1e8){ const se=g*q, a=clamp(lw*0.5+0.5-Math.abs(se-inf),0,1); if(a>0.004) inkPx(S,i,c.d.oE,ec,a,x,y,bt); } } }
+        const fa=clamp(0.5-G[i]*q,0,1); if(fa>0) inkPx(S,i,c.d.oF,ic,fa,x,y,bt); }); return; }
+    // embossed-glass stencil: the shape is knocked out to paper, outlined, and shaded as a raised bevel -- edges facing the light catch a highlight,
+    // edges facing away go grey in stipple -- around the outside and around each oval hole (which sinks in). Hairlines stay narrow outlined ribbons.
+    const C=P.holeSize>0?Math.max(3,P.holeSize*q):Math.max(5,R*q*1.5*P.melt*0.6), wall=Math.max(1.2,C*0.17), marg=Math.max(2,C*0.22), rimW=Math.max(0.8,0.85*q), hol=P.holes, stp=P.stipple, AX=1.75, dt=P.dotted,
+      bw=Math.max(1.5,C*0.5*P.bevel), la=(P.light==null?225:P.light)*Math.PI/180, LX=Math.cos(la), LY=Math.sin(la), wc=[255,255,255], n=S.H.length, mg=P.fuse!==false;
+    // strokes fuse into one stencil: inside an earlier stroke's shape nothing new is drawn, and where this stroke reaches past it, it covers that outline
+    if(!S.CM||S.CM.length!==n){ S.CM=new Int32Array(n); S.CL=new Int32Array(n); } const CM=S.CM, me=cmId(ctx,c);
+    sdfEach(S,(i,x,y)=>{ const sp=G[i]*q, fa=clamp(0.5-sp,0,1); if(fa<=0) return; const cm=CM[i]; if(mg&&cm&&cm!==me) return; if(fa>0.5&&!cm) CM[i]=me; const bt=an&&bf?bf(S.GU[i]):0;
+      let dh=-1e9, hx=0, hy=0; if(hol>0&&-sp>marg){ const gx=x/(C*AX), gy=y/C, ix=Math.floor(gx), iy=Math.floor(gy); let d1=1e9,d2=1e9,h1=1,cx=0,cy=0;
+          for(let yy=iy-1;yy<=iy+1;yy++) for(let xx=ix-1;xx<=ix+1;xx++){ const h=hash2(xx*1.31+sd,yy*0.77-sd), px=xx+0.5+0.4*(h-0.5), py=yy+0.5+0.4*(hash2(yy*1.9+sd,xx*0.41)-0.5), d=Math.hypot(gx-px,gy-py)/(0.85+0.3*h);
+            if(d<d1){ d2=d1; d1=d; h1=h; cx=px; cy=py; } else if(d<d2) d2=d; }
+          if(h1<0.25+0.7*hol){ dh=Math.min((0.47-d1)*C,(d2-d1)*C*0.5-wall,-sp-marg); const vx=x-cx*C*AX, vy=y-cy*C, vl=Math.hypot(vx,vy)||1; hx=vx/vl; hy=vy/vl; } }
+      // outward normal of the outer edge, from the distance field
+      const gx=(x>0&&x<W-1&&G[i-1]<1e8&&G[i+1]<1e8)?G[i+1]-G[i-1]:0, gy=(y>0&&y<Hh-1&&G[i-W]<1e8&&G[i+W]<1e8)?G[i+W]-G[i-W]:0, gl=Math.hypot(gx,gy)||1;
+      let sh=-((gx/gl)*LX+(gy/gl)*LY)*Math.exp(-Math.max(0,-sp)/bw); // >0: slope facing away from the light (shade)
+      if(dh>-1e8&&dh<=0) sh+=-((-hx)*LX+(-hy)*LY)*Math.exp(dh/bw); // a hole's wall slopes down into it
+      inkPx(S,i,c.d.oP,bg,fa,x,y,bt);
+      if(dh>0){ const fl=-(hx*LX+hy*LY)*Math.exp(-dh/(bw*0.7)); if(fl>0&&hash2(x*1.21+sd,y*0.93)<fl*stp*0.7) inkPx(S,i,c.d.oF,ic,0.8,x,y,bt); // the far wall's shadow on the hole floor
+        if(dh<rimW) inkPx(S,i,c.d.oF,ic,clamp(rimW*0.5+0.5-Math.abs(dh-rimW*0.5),0,1)*0.9,x,y,bt); return; }
+      sh=clamp(sh,-1,1);
+      const drop=dt>0&&hash2(Math.floor(x/2)*1.7+sd,Math.floor(y/2)*0.9)<dt*0.45?0.1:1;
+      const rim=Math.max(clamp(rimW*0.5+0.5-Math.abs(sp+rimW*0.5),0,1)*drop,clamp(rimW*0.5+0.5-Math.abs(dh+rimW*0.5),0,1));
+      // a second contour just inside every edge (and around every hole), the way an emboss doubles an outline
+      const ic2=Math.max(clamp(rimW*0.45+0.5-Math.abs(sp+bw*0.55),0,1)*(0.55+0.45*Math.max(0,sh+0.3)),dh>-1e8?clamp(rimW*0.45+0.5-Math.abs(dh+bw*0.45),0,1)*0.8:0)*drop;
+      // shading as a 1-bit dither: in the slope facing away from the light, in bands that follow the edges
+      const dith=sh>0&&hash2(x*1.21+sd,y*0.93)<sh*stp*1.1?1:0;
+      const a=Math.max(rim,ic2,dith); if(a>0.004) inkPx(S,i,c.d.oF,ic,a>0.45?1:0,x,y,bt); }); }});
 
 // Eraser (hidden)
 defBrush({id:'eraser',name:'Eraser',hidden:true,desc:'Removes relief and material.',defaults:{size:30,hard:0.6,pressure:0.4,taperIn:0,taperOut:0,clean:0.3},
@@ -3127,7 +3305,7 @@ const SCENE_RESET=['bg','bgType','shadowStr','shadowLen','shadowSoft','refl','sh
 const GLOBAL0={size:1,pool:0,thin:0,wvar:0,taper:0,pressure:1,wobble:0,bubbles:0,sink:0};
 let doc={global:Object.assign({},GLOBAL0),aspect:'4:3',strokes:[],scene:Object.assign({},SCENE0),nextId:1,anim:Object.assign({},ANIM0)};
 let ui={brush:'kinetic',eraser:false,params:{},sym:{mode:'none',n:6,cx:.5,cy:.5,guides:true},tool:'draw',tab:'brush',sel:null,quality:1.5,penOnly:false,applyAll:true,refOn:true,refOp:0.35};
-const BRUSH_VER=40; // bump when brush defaults change so saved brush settings don't hide the new look
+const BRUSH_VER=41; // bump when brush defaults change so saved brush settings don't hide the new look
 let S, R, bgImg=null, bgSrc=null, undoS=[], redoS=[];
 const sc=()=>doc.scene;
 function Lvec(s){ const a=s.az*Math.PI/180, e=s.el*Math.PI/180; return [Math.cos(a)*Math.cos(e),-Math.sin(a)*Math.cos(e),Math.sin(e)]; }
